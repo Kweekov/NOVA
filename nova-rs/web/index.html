@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NOVA · Рабочий стол</title><style>/*STYLES*/</style></head>
+<body>
+<div id="sky" aria-hidden="true"></div>
+<main>
+<div class="workspace" id="canvas">
+<div id="shell">
+<div class="top">
+  <div id="cover"></div>
+  <div class="navbar"><b><i data-icon="star"></i>NOVA</b><div class="navtools">
+  <button data-panel="queue" title="Очередь и свои треки" aria-label="Очередь и свои треки" data-icon="list"></button>
+  <button data-panel="theme" title="Оформление" aria-label="Оформление" data-icon="palette"></button>
+  <button id="restoreToolbar" hidden title="Показать панель виджетов · T" aria-label="Показать панель виджетов" aria-controls="widgetToolbar" data-icon="grid"></button>
+  <button id="mini" title="Свернуть в островок" aria-label="Свернуть в островок" data-icon="fold"></button>
+  </div></div>
+  <div class="now"><div class="titles"><h1 id="title"></h1><div id="artist"></div></div>
+   <div class="transport"><button id="prev" title="Предыдущий трек" aria-label="Предыдущий трек" data-icon="prev"></button>
+   <button id="play" aria-label="Воспроизвести" data-icon="play"></button>
+   <button id="next" title="Следующий трек" aria-label="Следующий трек" data-icon="next"></button></div>
+  </div>
+  <div class="time"><span id="elapsed">0:00</span><div class="wave"><i></i><input aria-label="Позиция в треке" id="seek" type="range" min="0" max="1000" step="1" value="0"><output id="peek"></output></div><span id="total"></span></div>
+</div>
+<section class="bottom"><div id="mixDock">
+ <div class="mixHead"><button id="fold" aria-expanded="true" aria-controls="sliders"><i data-icon="mixer"></i>Микшер<i data-icon="down"></i></button><div class="master"><button id="devices" data-action="audio" aria-label="Все приложения и устройства" data-icon="head"></button><button aria-label="Выключить весь звук" title="Выключить весь звук" id="mute" data-icon="volume"></button><div class="fader"><input id="master" aria-label="Общая громкость" type="range" min="0" max="100"><output id="masterV"></output></div></div></div>
+ <div id="sliders"><div id="channels"></div></div>
+ </div><div id="auto"><div class="row"><button id="rule" data-panel="duck"><i data-icon="wave"></i>Автоприглушение<i data-icon="right"></i></button><button id="on" role="switch" aria-label="Автоприглушение"></button></div>
+ <div class="summary"><button data-panel="duck" id="details"></button><button id="test"><i data-icon="play"></i>Проверить</button></div>
+ <div id="meter" role="status" hidden></div></div>
+</section>
+</div>
+<aside id="rack" aria-label="Виджеты"></aside>
+</div>
+<div id="widgetToolbar" class="under" role="toolbar" aria-label="Расположение виджетов">
+<button id="manage"><i data-icon="grid"></i><span>Виджеты</span></button>
+<button id="squares" aria-label="Квадраты"></button>
+<button id="spreadDesk" title="Разнести все виджеты" aria-label="Разнести все виджеты"></button>
+<i class="divider"></i>
+<button id="showGrid" aria-pressed="false" title="Показать сетку · G" aria-label="Сетка"></button>
+<button id="snap" title="Привязка к сетке · S" aria-pressed="false" aria-label="Привязка к сетке"></button>
+<label class="step"><select id="step" title="Шаг сетки" aria-label="Шаг сетки"><option value="8">8 px</option><option value="16">16 px</option><option value="24">24 px</option><option value="32">32 px</option><option value="48">48 px</option><option value="64">64 px</option></select></label>
+<i class="divider"></i>
+<button id="undo" aria-label="Отменить" title="Отменить · Ctrl Z"></button>
+<button id="redo" aria-label="Повторить" title="Повторить · Ctrl Y"></button>
+<button id="lock" aria-label="Закрепить расположение" aria-pressed="false" title="Закрепить расположение"></button>
+<button data-action="settings" title="Настройки NOVA" aria-label="Настройки" data-icon="gear"></button><button id="monitor" title="Перенести виджеты на следующий монитор" aria-label="Перенести на другой монитор"></button><button id="collapseToolbar" title="Скрыть панель виджетов · T" aria-label="Скрыть панель виджетов" aria-controls="widgetToolbar"></button><button id="hideNova" title="Скрыть NOVA · Esc" aria-label="Скрыть NOVA" data-icon="close"></button><button id="layoutHelp" data-panel="help" aria-label="Как это работает?" title="Как это работает?">?</button>
+</div>
+<output id="geometry" hidden></output>
+</main>
+<dialog id="dialog" aria-labelledby="panelTitle"><div class="panelHead" title="Перетащить окно · Двойной щелчок для сброса позиции"><button id="panelBack" hidden title="Назад" aria-label="Назад"></button><i id="panelSymbol"></i><h2 id="panelTitle"></h2><i id="panelGrip" aria-hidden="true"></i><button id="close" title="Закрыть" aria-label="Закрыть" data-icon="close"></button></div><div id="contents"></div></dialog>
+<input type="file" id="files" accept="audio/*" hidden multiple>
+<input type="file" id="photo" accept="image/png,image/jpeg,image/webp" hidden>
+<div id="toast" role="status"></div>
+<script>/*CODE*/</script></body></html>

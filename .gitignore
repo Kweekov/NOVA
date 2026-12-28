@@ -1,0 +1,10 @@
+nova-rs/target/
+setup8/build/
+*.log
+*.dpapi
+*.pem
+*.key
+.env*
+qa8.html
+v8-*.png
+__pycache__/

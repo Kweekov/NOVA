@@ -1,0 +1,7 @@
+* text=auto
+*.pub binary
+*.bmp binary
+*.ico binary
+*.wav binary
+*.ttf binary
+*.png binary
