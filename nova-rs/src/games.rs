@@ -1,6 +1,6 @@
 //! Windows library, shortcut icons and session tracking. Discovery, polling and
 //! icon extraction are synchronous: keep them off the frame-rendering path.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::ptr::null_mut;
 use std::{fs, mem::size_of};
@@ -519,11 +519,44 @@ fn steam_running(id: &str) -> bool {
         && state == 1
 }
 
-fn running(watched: &[Entry]) -> Option<Vec<String>> {
+pub(crate) struct WatchTarget {
+    pub key: String,
+    pub process: String,
+    pub steam_id: String,
+    pub check_process: bool,
+}
+
+pub(crate) fn process_key(name: &str) -> String {
+    let mut key = name.to_lowercase();
+    key.truncate(key.trim_end_matches(".exe").len());
+    key
+}
+
+fn process_name<'a>(wide: &[u16], buf: &'a mut String) -> &'a str {
+    let len = wide.iter().position(|&s| s == 0).unwrap_or(wide.len());
+    let name = &wide[..len];
+    if name.iter().all(|&s| s < 128) {
+        buf.clear();
+        buf.extend(name.iter().map(|&s| (s as u8).to_ascii_lowercase() as char));
+    } else {
+        *buf = String::from_utf16_lossy(name).to_lowercase();
+    }
+    buf.trim_end_matches(".exe")
+}
+
+fn running(watched: &[WatchTarget]) -> Option<Vec<String>> {
     if watched.is_empty() {
         return Some(vec![]);
     }
-    let mut names = HashSet::new();
+    // Keep only watched names. Reuse a single conversion buffer for the full
+    // process snapshot, and query the Windows session only for matching names.
+    let mut names: HashMap<_, _> = watched
+        .iter()
+        .filter(|item| item.check_process)
+        .map(|item| (item.process.as_str(), false))
+        .collect();
+    names.insert("steam", false);
+    let mut name = String::with_capacity(260);
     unsafe {
         let mut session = 0;
         ProcessIdToSessionId(std::process::id(), &mut session).ok()?;
@@ -538,22 +571,25 @@ fn running(watched: &[Entry]) -> Option<Vec<String>> {
             return None;
         }
         while res.is_ok() {
-            let mut sid = 0;
-            if ProcessIdToSessionId(p.th32ProcessID, &mut sid).is_ok() && sid == session {
-                let exe = string16(&p.szExeFile).to_lowercase();
-                names.insert(exe.trim_end_matches(".exe").to_owned());
+            if let Some(found) = names.get_mut(process_name(&p.szExeFile, &mut name)) {
+                let mut sid = 0;
+                if !*found
+                    && ProcessIdToSessionId(p.th32ProcessID, &mut sid).is_ok()
+                    && sid == session
+                {
+                    *found = true;
+                }
             }
             res = Process32NextW(snap, &mut p);
         }
         let _ = CloseHandle(snap);
     }
-    let steam = names.contains("steam");
+    let steam = names["steam"];
     Some(
         watched
             .iter()
             .filter(|e| {
-                (!e.process.is_empty()
-                    && names.contains(e.process.to_lowercase().trim_end_matches(".exe")))
+                (e.check_process && names[e.process.as_str()])
                     || (steam && steam_running(&e.steam_id))
             })
             .map(|e| e.key.clone())
@@ -581,7 +617,7 @@ impl Tracker {
             .find(|k| !self.ignored.contains(*k))
             .cloned()
     }
-    pub fn poll(&mut self, watched: &[Entry]) -> Option<String> {
+    pub fn poll(&mut self, watched: &[WatchTarget]) -> Option<String> {
         if let Some(keys) = running(watched) {
             self.update(&keys);
         }
@@ -639,11 +675,35 @@ mod tests {
         }
     }
     #[test]
+    fn normalized_process_names_reuse_the_conversion_buffer() {
+        let mut buf = String::new();
+        for name in [
+            "Game.EXE",
+            "ПрИмЕр.exe",
+            "game-beta",
+            "Demo.exe.exe",
+            "STEAM.exe",
+        ] {
+            let wide: Vec<_> = name.encode_utf16().chain([0, 100]).collect();
+            let expected = name.to_lowercase();
+            assert_eq!(
+                process_name(&wide, &mut buf),
+                expected.trim_end_matches(".exe")
+            );
+            assert_eq!(process_key(name), expected.trim_end_matches(".exe"));
+        }
+    }
+    #[test]
     fn local_process_and_icon() {
         let executable = std::env::current_exe().unwrap();
         let me = entry(executable.to_str().unwrap()).unwrap();
         assert_eq!(
-            Tracker::default().poll(std::slice::from_ref(&me)),
+            Tracker::default().poll(&[WatchTarget {
+                key: me.key.clone(),
+                process: process_key(&me.process),
+                check_process: true,
+                steam_id: String::new(),
+            }]),
             Some(me.key)
         );
         let explorer = std::env::var("WINDIR").unwrap() + r"\explorer.exe";

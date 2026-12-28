@@ -64,12 +64,48 @@ pub struct Surface {
     pub count: usize,
     stamp: std::time::Instant,
 }
+// Even borderless winit windows can retain WS_CAPTION. DefWindowProc may
+// repaint that caption for a single frame when a shortcut takes focus.
+pub(crate) fn strip_chrome(hwnd: HWND) {
+    unsafe {
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        let flat = (style
+            & !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX))
+            | WS_POPUP;
+        let clean =
+            ex & !(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_DLGMODALFRAME);
+        if flat != style || clean != ex {
+            SetWindowLongW(hwnd, GWL_STYLE, flat as i32);
+            SetWindowLongW(hwnd, GWL_EXSTYLE, clean as i32);
+            SetWindowPos(
+                hwnd,
+                null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE,
+            );
+        } else {
+            return;
+        }
+        let none: u32 = 0xfffffffe; // DWMWA_COLOR_NONE
+        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
+            hwnd,
+            34,
+            (&none as *const u32).cast(),
+            4,
+        );
+    }
+}
 impl Surface {
-    pub fn new(f: &eframe::Frame) -> Self {
+    pub fn new(f: &impl HasWindowHandle) -> Self {
         let RawWindowHandle::Win32(handle) = f.window_handle().unwrap().as_raw() else {
             unreachable!()
         };
         let hwnd = handle.hwnd.get() as HWND;
+        strip_chrome(hwnd);
         // Do not block the desktop while the first GPU frame is built.
         unsafe {
             let r = CreateRectRgn(0, 0, 1, 1);
@@ -89,6 +125,7 @@ impl Surface {
         }
     }
     pub fn fit(&mut self, visible: bool, index: usize, force: bool) {
+        strip_chrome(self.hwnd);
         if !visible {
             self.visible = false;
             return;
@@ -104,7 +141,7 @@ impl Surface {
         };
         if force || !self.visible || self.area != a {
             self.area = a;
-            self.extent = (a.w, a.h);
+            self.extent = (0, 0);
             self.visible = true;
             unsafe {
                 SetWindowPos(
@@ -112,9 +149,9 @@ impl Surface {
                     null_mut(),
                     a.i,
                     a.j,
-                    a.w,
-                    a.h,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
+                    0,
+                    0,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE,
                 );
             }
         }
@@ -123,7 +160,7 @@ impl Surface {
         [self.area.w as f32 / scale, self.area.h as f32 / scale]
     }
     // Preserve logical positions on the monitor while limiting the actual
-    // OpenGL backbuffer to the occupied portion when editing is finished.
+    // GPU backbuffer to the occupied portion when editing is finished.
     pub fn trim(&mut self, w: i32, h: i32) {
         let size = (
             w.clamp(8, self.area.w.max(8)),

@@ -393,11 +393,8 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let c = |i: usize| (a[i] as f32 * (1. - t) + b[i] as f32 * t).round() as u8;
     rgb(c(0), c(1), c(2))
 }
-fn dominant(bytes: &[u8]) -> Option<Color32> {
-    let im = ::image::load_from_memory(bytes)
-        .ok()?
-        .thumbnail_exact(44, 44)
-        .into_rgba8();
+pub(super) fn dominant(original: &::image::DynamicImage) -> Color32 {
+    let im = original.thumbnail_exact(44, 44).into_rgba8();
     let mut bins = [[0f32; 4]; 24];
     for p in im.pixels() {
         let [r, g, b, a] = p.0.map(|x| x as f32);
@@ -414,12 +411,12 @@ fn dominant(bytes: &[u8]) -> Option<Color32> {
             *acc += w * n
         }
     }
-    let [w, r, g, b] = *bins.iter().max_by_key(|x| x[0] as u64)?;
-    Some(if w > 0. {
+    let [w, r, g, b] = *bins.iter().max_by_key(|x| x[0] as u64).unwrap();
+    if w > 0. {
         rgb((r / w) as u8, (g / w) as u8, (b / w) as u8)
     } else {
         rgb24(0xacbed1)
-    })
+    }
 }
 impl Deck {
     pub fn open(&mut self, key: &str) {
@@ -482,10 +479,10 @@ impl Deck {
         }
         n.icons.get(path).cloned().flatten()
     }
-    fn palette(&mut self, m: &media::Snapshot) {
+    fn palette(&mut self, m: &media::Snapshot, tint: Option<Color32>) {
         if self.album != Some(m.cover_id) {
             self.album = Some(m.cover_id);
-            self.tint = m.cover.as_ref().and_then(|v| dominant(v));
+            self.tint = tint;
             self.overrides = None;
         }
         let pick = self.overrides.as_ref().map(|x| x.3).or(self.tint);
@@ -514,14 +511,16 @@ impl Deck {
                 .add_filter("Обложка", &["png", "jpg", "jpeg", "webp"])
                 .pick_file()
             {
-                if let Some((a, b, col)) = std::fs::read(file)
-                    .ok()
-                    .filter(|v| v.len() < 32 * 1024 * 1024)
-                    .and_then(|data| {
-                        let (a, b) = load(ui.ctx(), "photo", &data)?;
-                        Some((a, b, dominant(&data)?))
-                    })
-                {
+                if let Some((a, b, col)) = std::fs::File::open(file).ok().and_then(|file| {
+                    use std::io::Read;
+                    let len = file.metadata().ok()?.len();
+                    if len >= 32 * 1024 * 1024 {
+                        return None;
+                    }
+                    let mut data = Vec::with_capacity(len as usize);
+                    file.take(len).read_to_end(&mut data).ok()?;
+                    load(ui.ctx(), "photo", &data)
+                }) {
                     self.overrides = Some((n.m.cover_id, a, b, col));
                     self.theme = -1;
                     self.close()
@@ -568,7 +567,11 @@ pub struct Host {
     rx: Receiver<Cmd>,
 }
 impl Host {
-    pub fn new(f: &eframe::Frame, c: Context, preview: bool) -> Result<Self, String> {
+    pub fn new(
+        f: &impl raw_window_handle::HasWindowHandle,
+        c: Context,
+        preview: bool,
+    ) -> Result<Self, String> {
         let demo = preview && std::env::args().any(|a| a == "--gpu-demo");
         let mut d = if demo {
             Deck::default()
@@ -612,6 +615,9 @@ impl Host {
             self.save_at = None
         }
     }
+    pub(super) fn can_sleep(&self) -> bool {
+        self.d.overrides.is_none() && self.d.current.is_none()
+    }
     pub fn pump(&mut self, n: &mut Nova, c: &Context) {
         if !self.demo {
             self.surface.fit(!n.hidden, n.p.screen, false);
@@ -631,6 +637,9 @@ impl Host {
             self.reveal_toolbar = false;
         }
         if n.hidden {
+            if self.can_sleep() {
+                self.art = None;
+            }
             self.surface.trim(8, 8);
             self.surface.draw_grid(false);
             self.shape = Value::Null;
@@ -655,8 +664,27 @@ impl Host {
         if let Some(local) = &self.local {
             n.m = local.clone();
         }
+        // Keep only used launchers after scrolling a large app library.
+        if d.page.is_empty() && n.icons.len() > 64 {
+            let pinned = gpu_tiles::launchers(n);
+            n.icons.retain(|key, _| {
+                pinned.iter().any(|(id, _)| {
+                    id == key
+                        || n.items
+                            .iter()
+                            .any(|entry| entry.id == *id && entry.path == *key)
+                }) || n.items.iter().any(|e| e.path == *key && e.key == d.game)
+            });
+        }
         d.sites.poll(|v| STANDARD.encode(v));
-        d.palette(&n.m);
+        d.palette(
+            &n.m,
+            if self.local.is_some() {
+                None
+            } else {
+                n.cover_tint
+            },
+        );
         let saved = (n.cover.take(), n.backdrop.take());
         if let Some((_, a, b, _)) = d.overrides.as_ref() {
             n.cover = Some(a.clone());

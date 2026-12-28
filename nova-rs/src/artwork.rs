@@ -2,8 +2,9 @@
 // No titles leave the machine and Yandex's cache is never modified.
 use image::{DynamicImage, GenericImageView, ImageReader};
 use std::{
+    collections::BinaryHeap,
     fs,
-    io::Read,
+    io::{Cursor, Read},
     path::Path,
     sync::{Arc, mpsc},
     time::{Duration, Instant},
@@ -11,7 +12,7 @@ use std::{
 type Bytes = Arc<Vec<u8>>;
 type Stamp = Vec<u8>;
 fn stamp(img: &DynamicImage) -> Stamp {
-    img.thumbnail_exact(20, 20).to_rgb8().into_raw()
+    img.thumbnail_exact(20, 20).into_rgb8().into_raw()
 }
 fn matches(a: &[u8], b: &[u8]) -> bool {
     a.len() == 1200
@@ -37,26 +38,55 @@ fn candidate(path: &Path, reference: &Stamp, min: u32) -> Option<(u32, Bytes)> {
     if w != h || w <= min || w > 2500 {
         return None;
     }
-    let mut bytes = header.to_vec();
-    f.take(6 * 1024 * 1024).read_to_end(&mut bytes).ok()?;
+    let len = f.metadata().ok()?.len();
+    if !(12..=6 * 1024 * 1024).contains(&len) {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(len as usize);
+    bytes.extend_from_slice(&header);
+    f.take(len - header.len() as u64)
+        .read_to_end(&mut bytes)
+        .ok()?;
     let image = image::load_from_memory(&bytes).ok()?;
     if image.dimensions() != (w, h) || !matches(reference, &stamp(&image)) {
         return None;
     }
     Some((w, Arc::new(bytes)))
 }
+// Keep the newest candidates even in large caches, preserving path order for ties.
+fn first_hundred<T: Ord>(entries: impl Iterator<Item = T>) -> Vec<T> {
+    let mut best = BinaryHeap::with_capacity(100);
+    for entry in entries {
+        if best.len() < 100 {
+            best.push(entry);
+        } else if let Some(mut worst) = best.peek_mut() {
+            if entry < *worst {
+                *worst = entry;
+            }
+        }
+    }
+    best.into_sorted_vec()
+}
+#[cfg(test)]
 pub fn better(raw: &[u8]) -> Option<Bytes> {
-    let img = image::load_from_memory(raw).ok()?;
-    let (mut width, height) = img.dimensions();
+    find_better(raw, || false)
+}
+fn find_better(raw: &[u8], cancelled: impl Fn() -> bool) -> Option<Bytes> {
+    let (mut width, height) = ImageReader::new(Cursor::new(raw))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
     if width >= 800 || width != height {
         return None;
     }
-    let reference = stamp(&img);
+    let reference = stamp(&image::load_from_memory(raw).ok()?);
     let home = std::env::var_os("APPDATA")?;
     let root = Path::new(&home).join("YandexMusic/Cache/Cache_Data");
-    let mut files = fs::read_dir(root)
+    let files = fs::read_dir(root)
         .ok()?
         .flatten()
+        .take_while(|_| !cancelled())
         .filter_map(|entry| {
             let name = entry.file_name();
             let name = name.to_str()?;
@@ -68,11 +98,12 @@ pub fn better(raw: &[u8]) -> Option<Bytes> {
                 return None;
             }
             Some((std::cmp::Reverse(meta.modified().ok()?), entry.path()))
-        })
-        .collect::<Vec<_>>();
-    files.sort_unstable();
+        });
     let mut result = None;
-    for (_, path) in files.into_iter().take(100) {
+    for (_, path) in first_hundred(files) {
+        if cancelled() {
+            return None;
+        }
         if let Some((w, img)) = candidate(&path, &reference, width) {
             width = w;
             result = Some(img);
@@ -85,6 +116,8 @@ pub fn better(raw: &[u8]) -> Option<Bytes> {
 }
 #[derive(Default)]
 pub struct Artwork {
+    // Dropping the owner on a track switch cancels any in-flight cache scan.
+    owner: Arc<()>,
     id: Option<u64>,
     best: Option<Bytes>,
     job: Option<mpsc::Receiver<Option<Bytes>>>,
@@ -122,14 +155,28 @@ impl Artwork {
             self.tries += 1;
             let (tx, rx) = mpsc::channel();
             self.job = Some(rx);
+            let owner = Arc::downgrade(&self.owner);
             std::thread::spawn(move || {
-                let _ = tx.send(better(&data));
+                let _ = tx.send(find_better(&data, || owner.strong_count() == 0));
             });
         }
     }
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bounded_cache_preserves_recent_order_and_ties() {
+        for n in [0, 3, 100, 101, 1500] {
+            let mut rows: Vec<_> = (0..n)
+                .rev()
+                .map(|i| (std::cmp::Reverse(i % 12), i))
+                .collect();
+            let best = super::first_hundred(rows.iter().copied());
+            rows.sort_unstable();
+            rows.truncate(100);
+            assert_eq!(best, rows);
+        }
+    }
     #[test]
     fn rejects_unrelated_images() {
         let a = vec![80; 1200];

@@ -428,6 +428,9 @@ fn button(
 }
 
 #[allow(clippy::too_many_arguments)]
+pub(crate) fn release_art(ctx: &Context) {
+    ctx.data_mut(|d| d.remove::<State>(Id::new("nova.island.state")));
+}
 pub fn show(
     ctx: &egui::Context,
     p: &mut Prefs,

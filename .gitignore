@@ -6,3 +6,8 @@ setup8/build/
 *.key
 .env*
 __pycache__/
+
+*.obj
+*.exe
+qa/20*/
+qa/run*/

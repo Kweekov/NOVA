@@ -1382,10 +1382,12 @@ checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
 
 [[package]]
 name = "nova"
-version = "9.0.0"
+version = "9.1.0"
 dependencies = [
  "base64 0.22.1",
+ "cc",
  "eframe",
+ "egui-winit",
  "image",
  "raw-window-handle",
  "rfd",
@@ -1398,6 +1400,7 @@ dependencies = [
  "url",
  "windows",
  "windows-sys 0.61.2",
+ "winit",
  "winres",
 ]
 

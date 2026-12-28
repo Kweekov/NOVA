@@ -44,7 +44,7 @@ pub struct Snapshot {
     pub gain: f32,
     pub error: String,
 }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Output {
     pub id: String,
     pub name: String,
@@ -59,6 +59,39 @@ pub struct Channel {
     pub volume: f32,
     pub muted: bool,
     pub peak: f32,
+}
+impl Snapshot {
+    // At meter refresh rates almost every field except levels stays the same.
+    // Keep ownership independent of the worker and avoid cloning every path.
+    fn copy_from(&mut self, src: &Self) {
+        self.master = src.master;
+        self.muted = src.muted;
+        self.peak = src.peak;
+        self.ducking = src.ducking;
+        self.gain = src.gain;
+        self.device.clone_from(&src.device);
+        self.device_id.clone_from(&src.device_id);
+        self.error.clone_from(&src.error);
+        if self.outputs != src.outputs {
+            self.outputs.clone_from(&src.outputs);
+        }
+        self.apps.resize_with(src.apps.len(), Channel::default);
+        for (dst, src) in self.apps.iter_mut().zip(&src.apps) {
+            dst.update(src, src.volume, src.muted, src.peak);
+        }
+    }
+}
+impl Channel {
+    fn update(&mut self, src: &Self, volume: f32, muted: bool, peak: f32) {
+        self.key.clone_from(&src.key);
+        self.app.clone_from(&src.app);
+        self.name.clone_from(&src.name);
+        self.device.clone_from(&src.device);
+        self.path.clone_from(&src.path);
+        self.volume = volume;
+        self.muted = muted;
+        self.peak = peak;
+    }
 }
 #[derive(Default, PartialEq)]
 struct Duck {
@@ -134,8 +167,12 @@ impl Audio {
         }
         Self { tx, state, worker }
     }
+    #[allow(dead_code)]
     pub fn snapshot(&self) -> Snapshot {
         self.state.lock().unwrap().clone()
+    }
+    pub fn snapshot_into(&self, out: &mut Snapshot) {
+        out.copy_from(&self.state.lock().unwrap());
     }
     pub fn set_volume(&self, key: &str, v: f32) {
         if v.is_finite() {
@@ -592,14 +629,21 @@ impl Mixer {
         }
         Ok(())
     }
-    fn read(&mut self, now: u64) -> Snapshot {
-        let mut state = Snapshot {
-            device_id: self.default_id.clone(),
-            ..Default::default()
-        };
-        let mut audible = Vec::new();
-        for (id, out) in &self.outputs {
-            state.outputs.push(out.info.clone());
+    fn read(&mut self, now: u64, state: &mut Snapshot) {
+        state.device_id.clone_from(&self.default_id);
+        state.master = 0.;
+        state.muted = false;
+        state.peak = 0.;
+        state.device.clear();
+        state.ducking = false;
+        state.error.clear();
+        state
+            .outputs
+            .resize_with(self.outputs.len(), Output::default);
+        let mut audible = Vec::with_capacity(self.outputs.len());
+        for ((id, out), slot) in self.outputs.iter().zip(&mut state.outputs) {
+            slot.id.clone_from(id);
+            slot.name.clone_from(&out.info.name);
             let volume = unsafe { out.control.GetMasterVolumeLevelScalar() }.unwrap_or(0.);
             let muted = unsafe { out.control.GetMute() }
                 .map(|m| m.as_bool())
@@ -610,13 +654,13 @@ impl Mixer {
             if *id == self.default_id {
                 state.master = volume;
                 state.muted = muted;
-                state.device = out.info.name.clone();
+                state.device.clone_from(&out.info.name);
                 state.peak = peak(&out.meter);
             }
         }
         state.outputs.sort_by(|a, b| a.name.cmp(&b.name));
         let mut trigger = 0_f32;
-        let mut groups = BTreeMap::<&str, Channel>::new();
+        let mut groups = BTreeMap::<&str, (&Channel, f32, bool, f32)>::new();
         for s in self.sessions.values_mut() {
             if s.sample().is_err() {
                 continue;
@@ -625,14 +669,17 @@ impl Mixer {
             trigger = trigger.max(self.settings.signal(c, &audible));
             groups
                 .entry(&c.key)
-                .and_modify(|g| {
-                    g.muted &= c.muted;
-                    g.volume = g.volume.max(c.volume);
-                    g.peak = g.peak.max(c.peak);
+                .and_modify(|(_, volume, muted, peak)| {
+                    *muted &= c.muted;
+                    *volume = volume.max(c.volume);
+                    *peak = peak.max(c.peak);
                 })
-                .or_insert_with(|| c.clone());
+                .or_insert((c, c.volume, c.muted, c.peak));
         }
-        state.apps = groups.into_values().collect();
+        state.apps.resize_with(groups.len(), Channel::default);
+        for (dst, (src, volume, muted, peak)) in state.apps.iter_mut().zip(groups.into_values()) {
+            dst.update(src, volume, muted, peak);
+        }
         state.apps.sort_by(|a, b| a.name.cmp(&b.name));
         self.gate.tick(now, trigger, &self.settings);
         state.gain = self.gate.gain;
@@ -647,7 +694,6 @@ impl Mixer {
             }
             state.ducking |= s.down.is_some();
         }
-        state
     }
 }
 
@@ -666,6 +712,7 @@ fn run(rx: Receiver<Command>, state: &Mutex<Snapshot>) -> Result<()> {
         unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)? };
     let start = Instant::now();
     let mut mixer = Mixer::default();
+    let mut snap = Snapshot::default();
     let mut next_scan = 0;
     let mut error_until = 0;
     let mut message = "";
@@ -693,11 +740,12 @@ fn run(rx: Receiver<Command>, state: &Mutex<Snapshot>) -> Result<()> {
                 error_until = now + 4000;
             }
         }
-        let mut snap = mixer.read(now);
+        mixer.read(now, &mut snap);
         if error_until > now {
             snap.error = message.into();
         }
-        *state.lock().unwrap() = snap;
+        // Double buffer. Never hold the UI-facing lock across a COM call.
+        std::mem::swap(&mut *state.lock().unwrap(), &mut snap);
         let ms = 48;
         match rx.recv_timeout(Duration::from_millis(ms)) {
             Ok(command) => pending = Some(command),
@@ -710,6 +758,37 @@ fn run(rx: Receiver<Command>, state: &Mutex<Snapshot>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn meter_snapshots_reuse_storage_and_clear_stale_fields() {
+        let mut live = Snapshot {
+            master: 0.7,
+            muted: true,
+            peak: 0.6,
+            ducking: true,
+            error: "error".into(),
+            device: "device".into(),
+            outputs: vec![Output::default()],
+            apps: vec![Channel {
+                path: "app.exe".into(),
+                peak: 0.5,
+                ..Channel::default()
+            }],
+            ..Snapshot::default()
+        };
+        let mut dst = Snapshot::default();
+        dst.copy_from(&live);
+        let path = dst.apps[0].path.as_ptr();
+        live.apps[0].peak = 0.3;
+        dst.copy_from(&live);
+        assert_eq!(dst.apps[0].path.as_ptr(), path);
+        assert_eq!(dst.apps[0].peak, 0.3);
+        Mixer::default().read(1, &mut live);
+        dst.copy_from(&live);
+        assert!(dst.apps.is_empty() && dst.outputs.is_empty());
+        assert!(dst.error.is_empty() && dst.device.is_empty());
+        assert!(!dst.muted && !dst.ducking);
+        assert_eq!((dst.master, dst.peak), (0., 0.));
+    }
     #[test]
     fn ignores_isolated_meter_spikes() {
         let mut gate = Gate::default();

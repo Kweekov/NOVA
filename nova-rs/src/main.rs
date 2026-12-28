@@ -3,6 +3,7 @@ mod artwork;
 mod audio;
 mod board;
 mod desktop;
+mod dx;
 mod favicon;
 mod games;
 mod gpu_demo;
@@ -133,6 +134,19 @@ fn main() {
     } else if let Some(pos) = (if desktop { p.desk_pos } else { p.pos }).filter(|xy| valid(*xy)) {
         vp = vp.with_position(pos);
     }
+    if desktop && !arg("--opengl") {
+        if dx::run(vp, p, preview, check, hidden).is_err() {
+            // Windows can lose the composition device (driver restart, remote
+            // desktop). Use the established GL path only once, in a fresh loop.
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe)
+                    .args(args.iter().skip(1))
+                    .arg("--opengl")
+                    .spawn();
+            }
+        }
+        return;
+    }
     let opt = eframe::NativeOptions {
         viewport: vp,
         centered: desktop && !hidden && !demo && !p.desk_pos.is_some_and(valid),
@@ -183,6 +197,7 @@ struct Nova {
     cover: Option<TextureHandle>,
     artwork: artwork::Artwork,
     cover_id: u64,
+    cover_tint: Option<Color32>,
     backdrop: Option<TextureHandle>,
     logo: TextureHandle,
     icons: HashMap<String, Option<TextureHandle>>,
@@ -292,6 +307,7 @@ impl Nova {
             cover: None,
             artwork: Default::default(),
             cover_id: 0,
+            cover_tint: None,
             backdrop: None,
             logo: load(c, "logo", include_bytes!("../assets/nova.ico"))
                 .unwrap()
@@ -411,31 +427,36 @@ impl Nova {
         }
     }
     fn tick(&mut self, c: &Context) {
-        self.s = self.audio.snapshot();
+        self.audio.snapshot_into(&mut self.s);
         self.m = self.media.snapshot();
-        if self.p.hd_art {
+        if self.p.hd_art && (!self.hidden || self.p.island) {
             self.artwork.update(&mut self.m);
         }
         if self.hidden && !self.p.island {
             self.cover = None;
             self.backdrop = None;
             self.cover_id = 0;
+            self.cover_tint = None;
+            self.artwork = Default::default();
         } else if self.cover_id != self.m.cover_id || self.cover.is_none() && self.m.cover.is_some()
         {
             self.cover_id = self.m.cover_id;
-            (self.cover, self.backdrop) = self
+            (self.cover, self.backdrop, self.cover_tint) = self
                 .m
                 .cover
                 .as_ref()
                 .and_then(|b| load(c, "cover", b))
-                .map(|(t, k)| (Some(t), Some(k)))
-                .unwrap_or((None, None));
+                .map(|(t, k, tint)| (Some(t), Some(k), Some(tint)))
+                .unwrap_or_default();
         }
         if let Ok(items) = self.rx.try_recv() {
             self.library_dirty = true;
             self.items = items
         }
         while let Ok((k, ic)) = self.irx.try_recv() {
+            if !self.icons.contains_key(&k) {
+                continue;
+            }
             if let Some(v) = &ic {
                 gpu_tiles::remember_tint(c, &k, v);
             }
@@ -622,7 +643,18 @@ impl eframe::App for Nova {
     fn clear_color(&self, _: &Visuals) -> [f32; 4] {
         [0.; 4]
     }
+    fn raw_input_hook(&mut self, _: &Context, input: &mut RawInput) {
+        input.max_texture_side = Some(input.max_texture_side.unwrap_or(4096).min(2048));
+    }
     fn update(&mut self, c: &Context, frame: &mut eframe::Frame) {
+        self.frame(c, frame)
+    }
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.shutdown()
+    }
+}
+impl Nova {
+    fn frame(&mut self, c: &Context, frame: &impl raw_window_handle::HasWindowHandle) {
         if self.desktop && self.host.is_none() && !self.hidden {
             match native::Host::new(frame, c.clone(), self.preview) {
                 Ok(host) => self.host = Some(host),
@@ -690,7 +722,7 @@ impl eframe::App for Nova {
             125
         }));
     }
-    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+    fn shutdown(&mut self) {
         if !self.preview {
             self.session.restore(&self.audio);
             let _ = self.p.save();

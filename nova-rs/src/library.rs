@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 // One worker, at most one snapshot in flight. This keeps ToolHelp and Steam
 // registry reads off the paint path, even during a resize or music seek.
-type Request = (games::Tracker, Vec<Entry>);
+type Request = (games::Tracker, Vec<games::WatchTarget>);
 struct Poller {
     tx: mpsc::Sender<Request>,
     rx: Receiver<games::Tracker>,
@@ -43,26 +43,31 @@ fn matches_id(e: &Entry, value: &str) -> bool {
 pub(crate) fn contains(items: &[String], e: &Entry) -> bool {
     items.iter().any(|id| matches_id(e, id))
 }
-fn watch_list(items: &[Entry], p: &Prefs) -> Vec<Entry> {
+fn watch_list(items: &[Entry], p: &Prefs) -> Vec<games::WatchTarget> {
     let mut keys = HashSet::new();
     let mut watched = Vec::new();
     for e in items {
         if !e.game && !contains(&p.games, e) {
             continue;
         }
-        let mut item = e.clone();
+        let (mut process, mut steam_id) = (e.process.as_str(), e.steam_id.as_str());
         if let Some(rule) = p.game_rules.get(&e.key) {
             if !rule.enabled {
                 continue;
             }
             if !rule.process_name.trim().is_empty() {
-                item.process = rule.process_name.trim().into();
-                item.steam_id.clear();
+                process = rule.process_name.trim();
+                steam_id = "";
             }
         }
-        if (!item.process.is_empty() || !item.steam_id.is_empty()) && keys.insert(item.key.clone())
-        {
-            watched.push(item)
+        if (!process.is_empty() || !steam_id.is_empty()) && keys.insert(e.key.as_str()) {
+            // The poller never opens paths, resolves links or draws icons.
+            watched.push(games::WatchTarget {
+                key: e.key.clone(),
+                process: games::process_key(process),
+                steam_id: steam_id.to_owned(),
+                check_process: !process.is_empty(),
+            })
         }
     }
     watched

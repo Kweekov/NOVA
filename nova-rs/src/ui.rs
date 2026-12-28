@@ -59,11 +59,11 @@ pub fn setup(c: &Context) {
         s.animation_time = 0.14;
     });
 }
-pub fn load(c: &Context, k: &str, data: &[u8]) -> Option<(TextureHandle, TextureHandle)> {
-    let img = ::image::load_from_memory(data)
-        .ok()?
-        .thumbnail(720, 720)
-        .into_rgba8();
+pub fn load(c: &Context, k: &str, data: &[u8]) -> Option<(TextureHandle, TextureHandle, Color32)> {
+    let original = ::image::load_from_memory(data).ok()?;
+    let tint = native::dominant(&original);
+    let img = original.thumbnail(720, 720).into_rgba8();
+    drop(original);
     let main = c.load_texture(
         k,
         ColorImage::from_rgba_unmultiplied([img.width() as _, img.height() as _], &img),
@@ -106,7 +106,7 @@ pub fn load(c: &Context, k: &str, data: &[u8]) -> Option<(TextureHandle, Texture
         ColorImage::from_rgba_unmultiplied([24, 10], &colors),
         TextureOptions::LINEAR,
     );
-    Some((main, backdrop))
+    Some((main, backdrop, tint))
 }
 pub fn at(r: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::from_min_size(r.min + vec2(x, y), vec2(w, h))
