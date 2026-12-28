@@ -5,6 +5,4 @@ setup8/build/
 *.pem
 *.key
 .env*
-qa8.html
-v8-*.png
 __pycache__/

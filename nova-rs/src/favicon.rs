@@ -1,4 +1,4 @@
-//! Site icons are fetched outside the privileged WebView. Never send saved paths,
+//! Site icons are fetched in a background worker. Never send saved paths,
 //! query strings or credentials, and never run scripts from the fetched page.
 use scraper::{Html, Selector};
 use std::{

@@ -5,6 +5,12 @@ mod board;
 mod desktop;
 mod favicon;
 mod games;
+mod gpu_demo;
+mod gpu_layout;
+mod gpu_local;
+mod gpu_panels;
+mod gpu_player;
+mod gpu_tiles;
 mod island;
 mod library;
 mod media;
@@ -50,7 +56,8 @@ fn main() {
     let args: Vec<_> = std::env::args().collect();
     let arg = |k: &str| args.iter().any(|a| a == k);
     let check = arg("--check");
-    let mut preview = check || arg("--preview");
+    let demo = arg("--gpu-demo");
+    let mut preview = check || demo || arg("--preview");
     if !preview {
         if tray::existing() {
             return;
@@ -72,7 +79,11 @@ fn main() {
     }
     let desktop = !check && !arg("--classic");
     let hidden = arg("--startup") && !preview;
-    let mut p = Prefs::read();
+    let mut p = if demo {
+        Prefs::default()
+    } else {
+        Prefs::read()
+    };
     if check {
         p.small = false;
     }
@@ -89,7 +100,7 @@ fn main() {
             "NOVA"
         })
         .with_inner_size([W, p.ideal()])
-        .with_active(!hidden && !check)
+        .with_active(!hidden && !check && !preview)
         .with_taskbar(false)
         .with_transparent(true)
         .with_decorations(false)
@@ -100,10 +111,16 @@ fn main() {
             rgba: icon.into_raw(),
         });
     if desktop {
-        let size = [1100., 760.];
+        let size = if demo {
+            [1440., 900.]
+        } else if hidden {
+            [8., 8.]
+        } else {
+            [640., 480.]
+        };
         vp = vp
             .with_inner_size(size)
-            .with_min_inner_size([360., 430.])
+            .with_min_inner_size([8., 8.])
             .with_decorations(false)
             .with_transparent(true)
             .with_resizable(false);
@@ -111,14 +128,14 @@ fn main() {
     if p.top {
         vp = vp.with_always_on_top()
     }
-    if check || hidden {
+    if check || hidden || demo {
         vp = vp.with_position([-9200., -9200.])
     } else if let Some(pos) = (if desktop { p.desk_pos } else { p.pos }).filter(|xy| valid(*xy)) {
         vp = vp.with_position(pos);
     }
     let opt = eframe::NativeOptions {
         viewport: vp,
-        centered: desktop && !hidden && !p.desk_pos.is_some_and(valid),
+        centered: desktop && !hidden && !demo && !p.desk_pos.is_some_and(valid),
         vsync: true,
         ..Default::default()
     };
@@ -399,8 +416,11 @@ impl Nova {
         if self.p.hd_art {
             self.artwork.update(&mut self.m);
         }
-        if self.cover_id != self.m.cover_id
-            || self.cover.is_none() && self.m.cover.is_some() && self.cover_id == 0
+        if self.hidden && !self.p.island {
+            self.cover = None;
+            self.backdrop = None;
+            self.cover_id = 0;
+        } else if self.cover_id != self.m.cover_id || self.cover.is_none() && self.m.cover.is_some()
         {
             self.cover_id = self.m.cover_id;
             (self.cover, self.backdrop) = self
@@ -416,9 +436,8 @@ impl Nova {
             self.items = items
         }
         while let Ok((k, ic)) = self.irx.try_recv() {
-            if let Some(h) = &mut self.host {
-                h.icon(&k, ic);
-                continue;
+            if let Some(v) = &ic {
+                gpu_tiles::remember_tint(c, &k, v);
             }
             self.icons.insert(
                 k,
@@ -609,12 +628,14 @@ impl eframe::App for Nova {
                 Ok(host) => self.host = Some(host),
                 Err(e) => {
                     self.desktop = false;
-                    self.note(format!("WebView2: {e}"));
+                    self.note(format!("Ошибка отрисовки {e}"));
                     c.send_viewport_cmd(ViewportCommand::InnerSize(vec2(W, self.p.ideal())));
                 }
             }
         }
-        self.tick(c);
+        if !self.host.as_ref().is_some_and(|h| h.demo) {
+            self.tick(c);
+        }
         if !self.preview && self.updates.tick(self.p.updates && !self.check) {
             self.note(self.updates.label.clone());
         }

@@ -19,7 +19,7 @@ if "--init" in sys.argv and not pub.exists() and not path.exists():
 key=Ed25519PrivateKey.from_private_bytes(win32crypt.CryptUnprotectData(path.read_bytes(),None,None,None,1)[1])
 if key.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw)!=pub.read_bytes():raise ValueError("Wrong signing key")
 out=Path(sys.argv[1])
-installer=out/"NOVA-8-Setup-x64.exe"
+installer=out/"NOVA-9-Setup-x64.exe"
 version=tomllib.loads((app/"Cargo.toml").read_text())["package"]["version"]
 sha=hashlib.sha256(installer.read_bytes()).hexdigest()
 msg=f"NOVA-Windows-x64\n{version}\n{sha}\n".encode()

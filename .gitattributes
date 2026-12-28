@@ -2,6 +2,6 @@
 *.pub binary
 *.bmp binary
 *.ico binary
-*.wav binary
+*.webp binary
 *.ttf binary
 *.png binary

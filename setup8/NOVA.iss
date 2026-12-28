@@ -1,13 +1,13 @@
-﻿#define AppVersion "8.2.2"
+﻿#define AppVersion "9.0.0"
 #define InstanceNames "Local\Nova.Workstation.1,Local\NOVA.7.Instance"
 [Setup]
 AppMutex={#InstanceNames}
 AppId={{DBEFF09F-4FBC-4D7B-B9DD-24F86D800D92}
 AppName=NOVA
 AppVersion={#AppVersion}
-AppVerName=NOVA 8
+AppVerName=NOVA 9
 VersionInfoCompany=NOVA
-VersionInfoDescription=NOVA 8 · Установка
+VersionInfoDescription=NOVA 9 · Установка
 VersionInfoProductName=NOVA
 VersionInfoVersion={#AppVersion}.0
 AppPublisher=NOVA
@@ -22,14 +22,14 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 SetupIconFile=..\nova-rs\assets\nova.ico
-UninstallDisplayName=NOVA 8
+UninstallDisplayName=NOVA 9
 UninstallDisplayIcon={app}\NOVA.exe
 WizardStyle=modern dark
 WizardImageFile=sidebar.bmp
 WizardSmallImageFile=mark.bmp
 WizardImageStretch=yes
 OutputDir=build
-OutputBaseFilename=NOVA-8-Setup-x64
+OutputBaseFilename=NOVA-9-Setup-x64
 Compression=lzma2/normal
 SolidCompression=yes
 CloseApplications=no
@@ -40,9 +40,9 @@ UsePreviousTasks=no
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
-ru.WelcomeLabel1=Установка NOVA 8
+ru.WelcomeLabel1=Установка NOVA 9
 ru.WelcomeLabel2=Настраивай звук для каждой игры, управляй музыкой и переключай приложения прямо из панели NOVA.%n%nУстановка только для текущего пользователя. Автозапуск можно изменить в настройках NOVA.
-ru.FinishedHeadingLabel=NOVA 8 установлена
+ru.FinishedHeadingLabel=NOVA 9 установлена
 ru.FinishedLabel=Открой NOVA из меню «Пуск». Если приложение уже работает, нажми на его значок рядом с часами.
 ru.SelectTasksLabel2=Выбери дополнительные параметры установки.
 

@@ -1,4 +1,4 @@
-//! The WebView lives in an undecorated native surface. The actual Windows
+//! The GPU draws to a borderless native surface. The actual Windows
 //! region is the union of the cards. Unused pixels belong to other programs.
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde_json::Value;
@@ -58,6 +58,7 @@ pub struct Surface {
     hwnd: HWND,
     area: Area,
     visible: bool,
+    extent: (i32, i32),
     step: f64,
     guide: Guide,
     pub count: usize,
@@ -69,7 +70,7 @@ impl Surface {
             unreachable!()
         };
         let hwnd = handle.hwnd.get() as HWND;
-        // Do not block the desktop while the web document initializes.
+        // Do not block the desktop while the first GPU frame is built.
         unsafe {
             let r = CreateRectRgn(0, 0, 1, 1);
             if SetWindowRgn(hwnd, r, 0) == 0 {
@@ -80,6 +81,7 @@ impl Surface {
             hwnd,
             area: Area::default(),
             visible: false,
+            extent: (0, 0),
             step: 0.,
             guide: Guide::default(),
             count: 1,
@@ -102,6 +104,7 @@ impl Surface {
         };
         if force || !self.visible || self.area != a {
             self.area = a;
+            self.extent = (a.w, a.h);
             self.visible = true;
             unsafe {
                 SetWindowPos(
@@ -112,6 +115,31 @@ impl Surface {
                     a.w,
                     a.h,
                     SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+    pub fn bounds(&self, scale: f32) -> [f32; 2] {
+        [self.area.w as f32 / scale, self.area.h as f32 / scale]
+    }
+    // Preserve logical positions on the monitor while limiting the actual
+    // OpenGL backbuffer to the occupied portion when editing is finished.
+    pub fn trim(&mut self, w: i32, h: i32) {
+        let size = (
+            w.clamp(8, self.area.w.max(8)),
+            h.clamp(8, self.area.h.max(8)),
+        );
+        if self.extent != size {
+            self.extent = size;
+            unsafe {
+                SetWindowPos(
+                    self.hwnd,
+                    null_mut(),
+                    0,
+                    0,
+                    size.0,
+                    size.1,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE,
                 );
             }
         }

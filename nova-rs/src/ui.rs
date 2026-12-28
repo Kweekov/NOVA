@@ -62,7 +62,7 @@ pub fn setup(c: &Context) {
 pub fn load(c: &Context, k: &str, data: &[u8]) -> Option<(TextureHandle, TextureHandle)> {
     let img = ::image::load_from_memory(data)
         .ok()?
-        .thumbnail(320, 320)
+        .thumbnail(720, 720)
         .into_rgba8();
     let main = c.load_texture(
         k,
@@ -95,8 +95,8 @@ pub fn load(c: &Context, k: &str, data: &[u8]) -> Option<(TextureHandle, Texture
             for k in 0..3 {
                 let n = channels[k] / sum;
                 let sat = (n - avg) * 1.3 + avg;
-                let level = (0.45 - 0.21 * u - 0.19 * v).max(0.06);
-                colors.push(([19., 22., 28.][k] + sat * level).clamp(10., 98.) as u8)
+                let level = (0.68 - 0.34 * v).max(0.15);
+                colors.push((6. + sat * level).clamp(8., 185.) as u8)
             }
             colors.push(255);
         }

@@ -1,397 +1,15 @@
-//! The only document with access to IPC is the embedded NOVA workspace.
+//! GPU workspace. Input and drawing are local. Only the native Win32 region receives clicks.
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use gpu_layout::{Gesture, Layout as BoardLayout};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::borrow::Cow;
-use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, ICoreWebView2_19,
-};
-use windows::core::{HSTRING, Interface};
-use wry::WebViewExtWindows;
-use wry::{WebContext, WebView, WebViewBuilder};
-const URL: &str = "http://nova.localhost/";
-const CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src 'self' data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'";
-pub struct Host {
-    view: WebView,
-    surface: desktop::Surface,
-    _context: WebContext,
-    rx: Receiver<String>,
-    ready: bool,
-    pub reveal_toolbar: bool,
-    last: Instant,
-    meter_at: Instant,
-    last_state: Value,
-    audible: bool,
-    sites: favicon::Cache,
-    cover: Option<u64>,
-    library: String,
-    icons: HashMap<String, String>,
-    icons_sent: usize,
-    pub local: Option<media::Snapshot>,
-    pub art: Option<TextureHandle>,
-}
-fn document() -> Vec<u8> {
-    include_str!("../web/index.html")
-        .replace(
-            "/*STYLES*/",
-            concat!(
-                include_str!("../web/base.css"),
-                "\n",
-                include_str!("../web/native.css")
-            ),
-        )
-        .replace(
-            "/*CODE*/",
-            concat!(
-                include_str!("../web/assets.js"),
-                "\n",
-                include_str!("../web/shared.js"),
-                "\n",
-                include_str!("../web/native.js"),
-                "\n",
-                include_str!("../web/panels.js"),
-                "\n",
-                include_str!("../web/grid.js"),
-                "\n",
-                include_str!("../web/layout.js"),
-                "\n",
-                include_str!("../web/desktop.js"),
-                "\npost('ready');"
-            ),
-        )
-        .into_bytes()
-}
-fn data(bytes: &[u8]) -> String {
-    format!(
-        "data:image/{};base64,{}",
-        if bytes.starts_with(b"\x89PNG") {
-            "png"
-        } else if bytes.starts_with(b"RIFF") {
-            "webp"
-        } else {
-            "jpeg"
-        },
-        STANDARD.encode(bytes)
-    )
-}
-impl Host {
-    pub fn new(f: &eframe::Frame, c: Context, preview: bool) -> wry::Result<Self> {
-        let dir = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-            .join("NOVA")
-            .join(if preview { "Preview8" } else { "WebView8" });
-
-        let mut ctx = WebContext::new(Some(dir));
-        let (tx, rx) = mpsc::channel();
-        let view = WebViewBuilder::new_with_web_context(&mut ctx)
-            .with_custom_protocol("nova".into(), |_, req| {
-                let ok = req.uri().path() == "/";
-                wry::http::Response::builder()
-                    .status(if ok { 200 } else { 404 })
-                    .header("Content-Type", "text/html; charset=utf-8")
-                    .header("Content-Security-Policy", CSP)
-                    .header("Cache-Control", "no-store")
-                    .body(Cow::Owned(if ok { document() } else { vec![] }))
-                    .unwrap()
-            })
-            .with_navigation_handler(|s| s == URL)
-            .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
-            .with_devtools(false)
-            .with_transparent(true)
-            .with_ipc_handler(move |req| {
-                if req.body().len() < 524288 {
-                    let _ = tx.send(req.into_body());
-                    c.request_repaint();
-                }
-            })
-            .with_url(URL)
-            .build(f)?;
-        if let Ok(core) = view.webview().cast::<ICoreWebView2_19>() {
-            unsafe {
-                let _ = core.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
-            }
-        }
-        Ok(Self {
-            view,
-            surface: desktop::Surface::new(f),
-            _context: ctx,
-            rx,
-            ready: false,
-            reveal_toolbar: false,
-            last: Instant::now(),
-            meter_at: Instant::now(),
-            last_state: Value::Null,
-            audible: false,
-            sites: Default::default(),
-            cover: None,
-            library: String::new(),
-            icons: HashMap::new(),
-            icons_sent: 0,
-            local: None,
-            art: None,
-        })
-    }
-    fn emit(&self, kind: &str, obj: Value) {
-        let message = serde_json::to_string(&(kind, obj)).unwrap();
-        unsafe {
-            let _ = self
-                .view
-                .webview()
-                .PostWebMessageAsJson(&HSTRING::from(message));
-        }
-    }
-    pub fn control(&self, cmd: Cmd) {
-        self.emit(
-            "control",
-            json!(match cmd {
-                Cmd::Next => "next",
-                Cmd::Prev => "prev",
-                _ => "play",
-            }),
-        );
-    }
-    pub fn icon(&mut self, path: &str, pixels: Option<Vec<u8>>) {
-        let Some(img) = pixels.and_then(|v| ::image::RgbaImage::from_raw(64, 64, v)) else {
-            return;
-        };
-        let mut dst = std::io::Cursor::new(Vec::new());
-        if img.write_to(&mut dst, ::image::ImageFormat::Png).is_ok() {
-            self.icons.insert(path.into(), data(dst.get_ref()));
-        }
-    }
-    fn publish_library(&mut self, n: &mut Nova) {
-        let mut preferred = HashMap::new();
-        let rank = |e: &Entry| {
-            (
-                n.p.pins
-                    .iter()
-                    .position(|k| k.eq_ignore_ascii_case(&e.id) || k.eq_ignore_ascii_case(&e.path))
-                    .unwrap_or(usize::MAX),
-                !e.game,
-                !n.p.game_rules.contains_key(&e.key),
-            )
-        };
-        for e in &n.items {
-            let best = preferred.entry(&e.identity).or_insert(e);
-            if rank(e) < rank(best) {
-                *best = e;
-            }
-        }
-        let mut items:Vec<_>=n.items.iter().filter(|e|preferred[&e.identity].id==e.id).map(|e|{
-            let pin=n.p.pins.iter().position(|k|k.eq_ignore_ascii_case(&e.id)||k.eq_ignore_ascii_case(&e.path));
-            if (pin.is_some()||e.game||library::contains(&n.p.games,e)||n.items.iter().take(6).any(|a|a.id==e.id)) && !n.icons.contains_key(&e.path){
-                n.icons.insert(e.path.clone(),None); let _=n.itx.send(e.path.clone());
-            }
-            let r=n.p.game_rules.get(&e.key).cloned().unwrap_or_default();
-            json!({"id":e.id,"key":e.key,"name":e.name,"game":e.game||library::contains(&n.p.games,e),"pin":pin,"profile":r.profile,"enabled":r.enabled,"process":if r.process_name.is_empty(){&e.process}else{&r.process_name},"steam":!e.steam_id.is_empty()})
-        }).collect();
-        for (id, name, _) in TOOLS {
-            items.push(
-                json!({"id":id,"name":name,"tool":true,"pin":n.p.pins.iter().position(|v|v==id)}),
-            );
-        }
-        if !n.preview {
-            for url in n.p.sites.values() {
-                self.sites.request(url)
-            }
-        }
-        let state = json!({"items":items,"sites":n.p.sites,"pins":n.p.pins});
-        let s = state.to_string();
-        if self.library != s {
-            self.library = s;
-            self.emit("library", state);
-            self.icons_sent = usize::MAX;
-        }
-        if self.icons_sent != self.icons.len() {
-            self.icons_sent = self.icons.len();
-            let mut map: HashMap<_, _> = n
-                .items
-                .iter()
-                .filter_map(|e| Some((&e.id, self.icons.get(&e.path)?)))
-                .collect();
-            for (id, url) in &n.p.sites {
-                if let Some(pic) = self.sites.get(url) {
-                    map.insert(id, pic);
-                }
-            }
-            self.emit("icons", json!(map));
-        }
-    }
-    pub fn pump(&mut self, n: &mut Nova, c: &Context) {
-        self.surface.fit(!n.hidden, n.p.screen, false);
-        let mut region = None;
-        let mut immediate = false;
-        while let Ok(raw) = self.rx.try_recv() {
-            let Ok(v) = serde_json::from_str::<Value>(&raw) else {
-                continue;
-            };
-            let cmd = v["cmd"].as_str().unwrap_or("");
-            if cmd == "hide" && n.preview {
-                n.quit = true;
-                continue;
-            }
-            if cmd == "icons" {
-                if let Some(ids) = v["ids"].as_array() {
-                    for id in ids.iter().take(48).filter_map(Value::as_str) {
-                        if let Some(e) = n.items.iter().find(|e| e.id == id) {
-                            if !n.icons.contains_key(&e.path) {
-                                n.icons.insert(e.path.clone(), None);
-                                let _ = n.itx.send(e.path.clone());
-                            }
-                        }
-                    }
-                }
-                continue;
-            }
-            if cmd == "shape" {
-                region = Some(v);
-                continue;
-            }
-            if cmd == "monitor" {
-                n.p.screen = (n.p.screen + 1) % self.surface.count.max(1);
-                self.surface.fit(!n.hidden, n.p.screen, true);
-                n.note(format!(
-                    "Монитор {} из {}",
-                    n.p.screen + 1,
-                    self.surface.count
-                ));
-                continue;
-            }
-            if cmd == "ready" {
-                self.ready = true;
-                self.library.clear();
-                self.cover = None;
-                self.local = None;
-                self.art = None;
-            } else if cmd == "local" {
-                if v["title"].is_null() {
-                    self.local = None;
-                    self.art = None;
-                } else {
-                    self.local = Some(media::Snapshot {
-                        title: string(&v, "title").into(),
-                        artist: string(&v, "artist").into(),
-                        source: "NOVA".into(),
-                        playing: v["playing"] == true,
-                        can_toggle: true,
-                        can_prev: true,
-                        can_next: true,
-                        position: v["time"].as_f64().unwrap_or(0.),
-                        duration: v["duration"].as_f64().unwrap_or(0.),
-                        ..Default::default()
-                    });
-                    if let Some(b) = v["art"].as_str().and_then(|b| STANDARD.decode(b).ok()) {
-                        self.art = load(c, "local-cover", &b).map(|p| p.0);
-                    }
-                }
-                continue;
-            } else if !n.preview {
-                if matches!(
-                    cmd,
-                    "order" | "pin" | "addsite" | "removeSite" | "rule" | "pick" | "delete"
-                ) {
-                    n.library_dirty = true;
-                }
-                dispatch(n, c, cmd, &v);
-            } else {
-                n.note("Просмотр · системные изменения отключены");
-            }
-            immediate = true;
-        }
-        if let Some(v) = region {
-            self.surface.shape(&v)
-        }
-        self.surface.draw_grid(!n.hidden);
-        if !self.ready {
-            return;
-        }
-        if self.sites.poll(data) {
-            self.icons_sent = usize::MAX;
-        }
-        let signal = n.s.peak > 0. || n.s.apps.iter().any(|a| a.peak > 0. && !a.muted);
-        if !n.hidden
-            && (signal || self.audible || immediate)
-            && self.meter_at.elapsed().as_millis() >= 35
-        {
-            self.audible = signal;
-            self.meter_at = Instant::now();
-            let channels: HashMap<_, _> =
-                n.s.apps
-                    .iter()
-                    .map(|a| {
-                        (
-                            &a.key,
-                            if a.muted || a.volume <= 0. {
-                                0.
-                            } else {
-                                a.peak
-                            },
-                        )
-                    })
-                    .collect();
-            self.emit("meter",json!({"master":if n.s.muted || n.s.master<=0. {0.}else{n.s.peak},"channels":channels}));
-        }
-        if std::mem::take(&mut self.reveal_toolbar) {
-            self.emit("toolbar", json!(true));
-        }
-        if !immediate
-            && self.last.elapsed().as_millis() < if n.hidden { 950 } else { 160 }
-            && n.page == Home
-            && n.toast.is_none()
-        {
-            return;
-        }
-        self.last = Instant::now();
-        if self.library.is_empty() || n.library_dirty || self.icons_sent != self.icons.len() {
-            n.library_dirty = false;
-            self.publish_library(n);
-        }
-        let m = &n.m;
-        let artwork_changed = self.cover != Some(m.cover_id);
-        let state = snapshot(n);
-        if immediate || artwork_changed || state != self.last_state {
-            self.last_state = state;
-            let mut payload = self.last_state.clone();
-            if artwork_changed {
-                self.cover = Some(m.cover_id);
-                payload["artwork"] = json!(m.cover.as_ref().map(|v| data(v)));
-            }
-            self.emit("state", payload);
-        }
-        if let Some((note, _)) = n.toast.take() {
-            self.emit("tip", json!(note));
-        }
-        if n.page != Home {
-            self.emit(
-                "page",
-                json!(match n.page {
-                    Search => "launch",
-                    Sound => "audio",
-                    Game | Games => "games",
-                    _ => "settings",
-                }),
-            );
-            n.page = Home;
-            n.history.clear();
-        }
-    }
-}
-fn snapshot(n: &Nova) -> Value {
-    let s = &n.s;
-    let p = &n.p;
-    let d = &p.sound;
-    let m = &n.m;
-    let channels:Vec<_>=s.apps.iter().map(|a|json!({"key":a.key,"app":a.app,"name":a.name,"device":a.device,"volume":a.volume,"muted":a.muted,"peak":if a.peak>0.002{1}else{0}})).collect();
-    let outputs: Vec<_> = s.outputs.iter().map(|a| json!([a.id, a.name])).collect();
-    let duck = json!({"on":d.enabled,"sources":d.sources(),"targets":d.targets(),"amount":d.percent,"hold":d.delay,"release":d.release_ms,"active":s.ducking,"gain":s.gain,"extra":p.pilot_apps.keys().collect::<Vec<_>>()});
-    let media = json!({"title":m.title,"artist":m.artist,"source":m.source,"playing":m.playing,"play":m.can_toggle,"next":m.can_next,"prev":m.can_prev,"seek":m.can_seek,"position":m.position,"duration":m.duration,"sources":m.sources,"selected":m.selected,"shuffle":m.can_shuffle,"repeat":m.can_repeat,"shuffled":m.shuffled,"loop":m.repeat,"sleep":m.sleep_seconds,"error":m.error});
-    let settings = json!({"monitor":p.screen,"art":p.hd_art,"startup":n.boot,"island":p.island,"follow":p.island_position.is_none(),"wheel":p.island_wheel,"hide":p.hide_in_games,"auto":p.auto_games,"mix":p.game_mix,"hotkey":p.hotkey,"top":p.top,"motion":p.motion,"updates":p.updates,"version":env!("CARGO_PKG_VERSION"),"update":n.updates.label,"busy":n.updates.busy(),"ready":n.updates.ready()});
-    json!({"apps":channels,"master":s.master,"muted":s.muted,"device":s.device_id,"output":s.device,"outputs":outputs,"error":s.error,"duck":duck,"media":media,"settings":settings,"profiles":d.profiles,"pinned":p.mix_pins,"undo":!n.undo.before.is_empty(),"stats":n.series,"game":n.game.as_ref().map(|(k,t)|json!({"key":k,"seconds":t.elapsed().as_secs()}))})
-}
+use std::path::PathBuf;
 fn string<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
 
-fn dispatch(n: &mut Nova, c: &Context, cmd: &str, v: &Value) {
+pub(crate) fn dispatch(n: &mut Nova, c: &Context, cmd: &str, v: &Value) {
     let k = string(v, "key");
     let b = v["on"] == true;
     let val = v["value"].as_u64().unwrap_or_default();
@@ -630,23 +248,23 @@ fn dispatch(n: &mut Nova, c: &Context, cmd: &str, v: &Value) {
         _ => {}
     }
 }
-const TOOLS: [(&str, &str, &str); 5] = [
+pub(crate) const TOOLS: [(&str, &str, &str); 5] = [
     ("explorer", "Проводник", "explorer.exe"),
     ("calc", "Калькулятор", "calc.exe"),
     ("screen", "Фрагмент экрана", "ms-screenclip:"),
     ("notes", "Блокнот", "notepad.exe"),
     ("bluetooth", "Bluetooth", "ms-settings:bluetooth"),
 ];
-fn valid_site(url: &str) -> bool {
+pub(crate) fn valid_site(url: &str) -> bool {
     url.len() < 2048
         && (url.starts_with("https://") || url.starts_with("http://"))
         && !url
             .chars()
             .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\\'))
         && url
-            .parse::<wry::http::Uri>()
+            .parse::<url::Url>()
             .ok()
-            .and_then(|u| u.host().map(|h| !h.is_empty()))
+            .and_then(|u| u.host_str().map(|h| !h.is_empty()))
             == Some(true)
 }
 fn open_site(url: &str) -> bool {
@@ -683,6 +301,436 @@ mod tests {
             "https://a.com\" x",
         ] {
             assert!(!super::valid_site(u))
+        }
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Deck {
+    pub toolbar: bool,
+    pub grid: bool,
+    pub lock: bool,
+    pub snap: bool,
+    pub step: i32,
+    pub game: String,
+    pub theme: i32,
+    pub fold: bool,
+    pub layout: BoardLayout,
+    pub narrow: BoardLayout,
+    pub panel_pos: Option<[f32; 2]>,
+    #[serde(skip)]
+    pub forms: gpu_panels::Forms,
+    #[serde(skip)]
+    pub ac: Color32,
+    #[serde(skip)]
+    pub plate: Color32,
+    #[serde(skip)]
+    pub ink: Color32,
+    #[serde(skip)]
+    pub base: Color32,
+    #[serde(skip)]
+    pub edit: bool,
+    #[serde(skip)]
+    pub joined: bool,
+    #[serde(skip)]
+    pub wave: Vec<f32>,
+    #[serde(skip)]
+    pub page: String,
+    #[serde(skip)]
+    pub files: Vec<PathBuf>,
+    #[serde(skip)]
+    pub current: Option<usize>,
+    #[serde(skip)]
+    pub shortcut: Option<String>,
+    #[serde(skip)]
+    pub stack: Vec<String>,
+    #[serde(skip)]
+    pub undo: Vec<BoardLayout>,
+    #[serde(skip)]
+    pub redo: Vec<BoardLayout>,
+    #[serde(skip)]
+    pub gesture: Option<Gesture>,
+    #[serde(skip)]
+    pub focus: String,
+    #[serde(skip)]
+    pub menu: Option<(Pos2, String)>,
+    #[serde(skip)]
+    pub screen: Vec2,
+    #[serde(skip)]
+    pub compact: bool,
+    #[serde(skip)]
+    pub focus_panel: bool,
+    #[serde(skip)]
+    pub offset: f32,
+    #[serde(skip)]
+    pub panel_h: f32,
+    #[serde(skip)]
+    pub anchor: Option<Rect>,
+    #[serde(skip)]
+    monitor: bool,
+    #[serde(skip)]
+    album: Option<u64>,
+    #[serde(skip)]
+    tint: Option<Color32>,
+    #[serde(skip)]
+    overrides: Option<(u64, TextureHandle, TextureHandle, Color32)>,
+    #[serde(skip)]
+    sites: favicon::Cache,
+    #[serde(skip)]
+    pub player: gpu_local::Player,
+}
+fn folder() -> PathBuf {
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("NOVA")
+}
+fn config() -> PathBuf {
+    folder().join("desktop-v9.json")
+}
+fn rgb24(v: u32) -> Color32 {
+    rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
+}
+fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let c = |i: usize| (a[i] as f32 * (1. - t) + b[i] as f32 * t).round() as u8;
+    rgb(c(0), c(1), c(2))
+}
+fn dominant(bytes: &[u8]) -> Option<Color32> {
+    let im = ::image::load_from_memory(bytes)
+        .ok()?
+        .thumbnail_exact(44, 44)
+        .into_rgba8();
+    let mut bins = [[0f32; 4]; 24];
+    for p in im.pixels() {
+        let [r, g, b, a] = p.0.map(|x| x as f32);
+        let v = r.max(g).max(b);
+        let s = v - r.min(g).min(b);
+        if s < 20. || v < 42. || a < 120. {
+            continue;
+        }
+        let idx = (((1.732 * (g - b)).atan2(2. * r - g - b) / std::f32::consts::PI + 1.) * 12.)
+            as usize
+            % 24;
+        let w = s * s;
+        for (acc, n) in bins[idx].iter_mut().zip([1., r, g, b]) {
+            *acc += w * n
+        }
+    }
+    let [w, r, g, b] = *bins.iter().max_by_key(|x| x[0] as u64)?;
+    Some(if w > 0. {
+        rgb((r / w) as u8, (g / w) as u8, (b / w) as u8)
+    } else {
+        rgb24(0xacbed1)
+    })
+}
+impl Deck {
+    pub fn open(&mut self, key: &str) {
+        if self.page != key {
+            if !self.page.is_empty() {
+                if self.stack.len() >= 12 {
+                    self.stack.remove(0);
+                }
+                self.stack.push(std::mem::take(&mut self.page))
+            }
+            self.page = key.into();
+            self.focus_panel = true;
+        }
+        self.menu = None;
+    }
+    pub fn close(&mut self) {
+        self.stack.clear();
+        self.page.clear();
+        self.menu = None;
+    }
+    pub fn back(&mut self) {
+        self.page = self.stack.pop().unwrap_or_default();
+        self.focus_panel = true;
+    }
+    pub fn icon(&mut self, n: &mut Nova, key: &str) -> Option<TextureHandle> {
+        if let Some(url) = n.p.sites.get(key) {
+            self.sites.request(url);
+            if !n.icons.contains_key(key) {
+                if let Some(s) = self.sites.get(url) {
+                    let ctx = self.player.context.as_ref()?;
+                    let texture = STANDARD
+                        .decode(s)
+                        .ok()
+                        .and_then(|b| ::image::load_from_memory(&b).ok())
+                        .map(|im| {
+                            let im = im.to_rgba8();
+                            ctx.load_texture(
+                                "site",
+                                ColorImage::from_rgba_unmultiplied(
+                                    [im.width() as _, im.height() as _],
+                                    &im,
+                                ),
+                                TextureOptions::LINEAR,
+                            )
+                        });
+                    n.icons.insert(key.into(), texture);
+                }
+            }
+            return n.icons.get(key).cloned().flatten();
+        }
+        let path = n
+            .items
+            .iter()
+            .find(|e| e.id == key)
+            .map(|e| e.path.as_str())
+            .unwrap_or(key);
+        if !n.icons.contains_key(path) && !TOOLS.iter().any(|t| t.0 == key) {
+            n.icons.insert(path.to_owned(), None);
+            let _ = n.itx.send(path.to_owned());
+        }
+        n.icons.get(path).cloned().flatten()
+    }
+    fn palette(&mut self, m: &media::Snapshot) {
+        if self.album != Some(m.cover_id) {
+            self.album = Some(m.cover_id);
+            self.tint = m.cover.as_ref().and_then(|v| dominant(v));
+            self.overrides = None;
+        }
+        let pick = self.overrides.as_ref().map(|x| x.3).or(self.tint);
+        let (ac, d, k) = if let Some(hue) = pick.filter(|_| self.theme < 0) {
+            (
+                mix(hue, Color32::WHITE, 0.54),
+                mix(hue, rgb24(0x0c0d11), 0.91),
+                mix(hue, rgb24(0x17151e), 0.69),
+            )
+        } else {
+            let (_, a, d, k, _) = gpu_panels::PALETTES[self.theme.clamp(0, 11) as usize];
+            (rgb24(a), rgb24(d), rgb24(k))
+        };
+        self.ac = ac;
+        self.ink = d;
+        self.base = mix(d, rgb24(0x0e0e12), 0.42);
+        self.plate = mix(d, k, 0.42)
+    }
+    pub fn cmd(&mut self, n: &mut Nova, ui: &Ui, cmd: &str, v: Value) {
+        if cmd == "monitor" {
+            self.monitor = true;
+            return;
+        }
+        if cmd == "photo" {
+            if let Some(file) = rfd::FileDialog::new()
+                .add_filter("Обложка", &["png", "jpg", "jpeg", "webp"])
+                .pick_file()
+            {
+                if let Some((a, b, col)) = std::fs::read(file)
+                    .ok()
+                    .filter(|v| v.len() < 32 * 1024 * 1024)
+                    .and_then(|data| {
+                        let (a, b) = load(ui.ctx(), "photo", &data)?;
+                        Some((a, b, dominant(&data)?))
+                    })
+                {
+                    self.overrides = Some((n.m.cover_id, a, b, col));
+                    self.theme = -1;
+                    self.close()
+                } else {
+                    n.note("Не удалось открыть обложку")
+                }
+            }
+            return;
+        }
+        if n.preview && !matches!(cmd, "pin" | "order" | "removeSite" | "rule" | "mixpin") {
+            if cmd == "hide" || cmd == "quit" {
+                n.quit = true
+            } else {
+                n.note("Просмотр · системные изменения отключены")
+            }
+            return;
+        }
+        if self.local_command(n, cmd, &v) {
+            return;
+        }
+        if cmd == "addsite" {
+            n.icons
+                .remove(&format!("site:{}", string(&v, "key").trim()));
+        }
+        if cmd == "hide" || cmd == "mini" {
+            self.close()
+        }
+        dispatch(n, ui.ctx(), cmd, &v)
+    }
+}
+pub struct Host {
+    pub demo: bool,
+    demo_set: bool,
+    surface: desktop::Surface,
+    pub reveal_toolbar: bool,
+    pub local: Option<media::Snapshot>,
+    pub art: Option<TextureHandle>,
+    d: Deck,
+    shape: Value,
+    last: Vec<u8>,
+    save_at: Option<Instant>,
+    preview: bool,
+    tx: mpsc::Sender<Cmd>,
+    rx: Receiver<Cmd>,
+}
+impl Host {
+    pub fn new(f: &eframe::Frame, c: Context, preview: bool) -> Result<Self, String> {
+        let demo = preview && std::env::args().any(|a| a == "--gpu-demo");
+        let mut d = if demo {
+            Deck::default()
+        } else {
+            std::fs::read(config())
+                .ok()
+                .and_then(|v| serde_json::from_slice::<Deck>(&v).ok())
+                .unwrap_or_else(|| gpu_layout::migrate(&folder()))
+        };
+        d.player.context = Some(c);
+        let (tx, rx) = mpsc::channel();
+        Ok(Self {
+            demo,
+            demo_set: false,
+            surface: desktop::Surface::new(f),
+            reveal_toolbar: false,
+            local: None,
+            art: None,
+            d,
+            shape: Value::Null,
+            last: vec![],
+            save_at: None,
+            preview,
+            tx,
+            rx,
+        })
+    }
+    pub fn control(&self, cmd: Cmd) {
+        let _ = self.tx.send(cmd);
+    }
+    fn save(&mut self) {
+        if self.preview || self.last.is_empty() {
+            return;
+        }
+        let tmp = config().with_extension("tmp");
+        if std::fs::create_dir_all(folder())
+            .and_then(|_| std::fs::write(&tmp, &self.last))
+            .and_then(|_| std::fs::rename(tmp, config()))
+            .is_ok()
+        {
+            self.save_at = None
+        }
+    }
+    pub fn pump(&mut self, n: &mut Nova, c: &Context) {
+        if !self.demo {
+            self.surface.fit(!n.hidden, n.p.screen, false);
+        }
+        let d = &mut self.d;
+        while let Ok(cmd) = self.rx.try_recv() {
+            d.local_control(n, cmd)
+        }
+        if !self.demo {
+            self.local = d.local_tick(n);
+        } else if !self.demo_set {
+            gpu_demo::setup(n, d);
+            self.demo_set = true;
+        }
+        if self.reveal_toolbar {
+            d.toolbar = true;
+            self.reveal_toolbar = false;
+        }
+        if n.hidden {
+            self.surface.trim(8, 8);
+            self.surface.draw_grid(false);
+            self.shape = Value::Null;
+            if self.save_at.is_some() {
+                self.save()
+            }
+            return;
+        }
+        if n.page != Home {
+            d.open(match n.page {
+                Search => "launch",
+                Sound | Devices => "audio",
+                Profiles | Profile => "profiles",
+                Games | Game => "games",
+                Duck => "duck",
+                Player => "queue",
+                Metrics => "system",
+                _ => "settings",
+            });
+            n.page = Home;
+        }
+        if let Some(local) = &self.local {
+            n.m = local.clone();
+        }
+        d.sites.poll(|v| STANDARD.encode(v));
+        d.palette(&n.m);
+        let saved = (n.cover.take(), n.backdrop.take());
+        if let Some((_, a, b, _)) = d.overrides.as_ref() {
+            n.cover = Some(a.clone());
+            n.backdrop = Some(b.clone())
+        } else if d.current.is_none() {
+            n.cover = saved.0.clone();
+            n.backdrop = saved.1.clone();
+        }
+        self.art = if d.current.is_some() {
+            n.cover
+                .clone()
+                .or_else(|| gpu_player::landscape(c, d.current))
+        } else {
+            None
+        };
+        let mut rects = vec![];
+        CentralPanel::default().frame(Frame::NONE).show(c, |ui| {
+            if self.demo {
+                gpu_demo::frame(n, d, c);
+            }
+            let bounds = if self.demo {
+                ui.max_rect()
+            } else {
+                Rect::from_min_size(Pos2::ZERO, self.surface.bounds(c.pixels_per_point()).into())
+            };
+            d.frame(ui, n, bounds, &mut rects);
+        });
+        (n.cover, n.backdrop) = saved;
+        if self.demo {
+            return;
+        }
+        if d.monitor {
+            d.monitor = false;
+            n.p.screen = (n.p.screen + 1) % self.surface.count.max(1);
+            self.surface.fit(true, n.p.screen, true);
+            n.note(format!(
+                "Монитор {} из {}",
+                n.p.screen + 1,
+                self.surface.count
+            ));
+        }
+        let scale = c.pixels_per_point();
+        if !d.toolbar && d.page.is_empty() && d.menu.is_none() && n.toast.is_none() {
+            let (w, h) = rects.iter().fold((8_f32, 8_f32), |(w, h), r: &[f32; 5]| {
+                (w.max(r[2]), h.max(r[3]))
+            });
+            self.surface
+                .trim((w * scale).ceil() as i32 + 1, (h * scale).ceil() as i32 + 1)
+        } else {
+            self.surface.trim(i32::MAX, i32::MAX)
+        }
+        let grid = if d.toolbar && d.grid { d.step } else { 0 };
+        let shape = json!({"scale":scale,"grid":grid,"rects":rects});
+        if self.shape != shape {
+            self.surface.shape(&shape);
+            self.shape = shape;
+        }
+        self.surface.draw_grid(!n.hidden);
+        if !self.preview && d.gesture.is_none() && !c.input(|i| i.pointer.any_down()) {
+            let bytes = serde_json::to_vec(d).unwrap_or_default();
+            if bytes != self.last {
+                self.last = bytes;
+                self.save_at = Some(Instant::now())
+            }
+            if self.save_at.is_some_and(|t| t.elapsed().as_millis() > 400) {
+                self.save()
+            }
+        }
+    }
+}
+impl Drop for Host {
+    fn drop(&mut self) {
+        if self.save_at.is_some() {
+            self.save()
         }
     }
 }

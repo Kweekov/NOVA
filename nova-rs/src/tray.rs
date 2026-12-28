@@ -81,7 +81,7 @@ pub fn start(ctx: Context, hotkey: u8) -> Receiver<u32> {
                 let hwnd = CreateWindowExW(
                     WS_EX_TOOLWINDOW,
                     CLASS,
-                    w!("NOVA 8"),
+                    w!("NOVA 9"),
                     WS_POPUP,
                     0,
                     0,
