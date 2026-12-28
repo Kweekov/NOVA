@@ -42,17 +42,71 @@ function refreshAudio(){
  render($('#allChannels'),html||'<p>Запусти музыку или игру, чтобы увидеть каналы.</p>');
  all('#allChannels details').forEach(el=>{if(opened.includes(el.dataset.device))el.open=true});
 }
+let lastLocal=0;
 function queue(){
- const m=state.media;
- openDesk('queue','Музыка','<h3>Медиаплеер Windows</h3><select id="sources" class="field">'+options([['auto','Автоматически'],...m.sources.map((v,i)=>[i,v]),['local','Встроенный плеер']],mode==='local'?'local':m.selected??'auto')+'</select>'+
- (external()?'<p>'+h(m.source)+' · '+h(m.title)+'</p><div class="picks">'+(m.shuffle?button('shuffle',m.shuffled?'Вперемешку ✓':'Вперемешку','','pick'):'')+(m.repeat?button('repeat',['Без повтора','Повтор списка','Один трек'][m.loop],'','pick'):'')+'</div><h3>Таймер сна</h3><select class="field" id="sleep">'+options([[0,m.sleep?'Отключить · осталось '+fmt(m.sleep):'Выключен'],[15,'15 мин'],[30,'30 мин'],[60,'1 час']],0)+'</select>'+(m.sleep?button('stopSleep','Отменить таймер','close'):''):'')+
- '<small>'+h(m.error||(!m.sources.length?'Открой плеер с поддержкой управления Windows или выбери файл.':''))+'</small><h3>Очередь NOVA</h3><div id="queue">'+tracks.map((t,i)=>'<button data-track="'+i+'" aria-pressed="'+(current===i)+'"><img alt="" src="'+h(t.url)+'"><span>'+h(t.t)+'<small>'+h(t.u)+'</small></span>'+I(i===current&&!music.paused?'pause':'play')+'</button>').join('')+'</div>'+button('load','Добавить музыку','add','primary')+'<small>Выбранные файлы доступны до выхода из NOVA.</small>');
+ openDesk('queue','Музыка',
+ '<select id="sources" class="field" aria-label="Источник музыки"></select>'+
+ '<div id="musicNow"><i id="nowArt"></i><div class="nowText"><strong id="nowTitle"></strong><span id="nowArtist"></span></div>'+
+ ['prev','play','next'].map(k=>'<button data-transport="'+k+'"></button>').join('')+'</div>'+
+ '<div id="sourceLink"></div><div class="picks" id="modes"></div>'+
+ '<label id="sleepRow">Таймер сна<select class="field" id="sleep">'+options([[0,'Выключен'],[15,'15 мин'],[30,'30 мин'],[60,'1 час']],0)+'</select></label>'+
+ '<small id="musicHint"></small><div id="queue"></div>'+button('load','Добавить аудиофайлы','add'));
  $('#sources').onchange=e=>{
- const value=e.target.value;
- if(value==='local')change(0);else{music.pause();mode='auto';post('source',{value:value==='auto'?null:+value});syncPlayer()}
- ui.close()
+  const value=e.target.value;
+  if(value==='local'){change(lastLocal,true);return}
+  if(mode==='local'){lastLocal=current;music.pause();mode='auto';post('local',{title:null})}
+  post('source',{value:value==='auto'?null:+value});syncPlayer()
  };
- if($('#sleep'))$('#sleep').onchange=e=>{post('sleep',{value:+e.target.value});ui.close()}
+ $('#sleep').onchange=e=>{post('sleep',{value:+e.target.value});e.target.value='0'};
+ for(const b of all('[data-transport]'))b.onclick=()=>control(b.dataset.transport);
+ refreshMusic();placePanel(false)
+}
+function refreshMusic(){
+ if(page!=='queue'||!ui.open||!$('#sources'))return;
+ const m=state.media,local=mode==='local',ext=external(),song=songNow();
+ const sources=[['auto','Автоматически'],...m.sources.map((v,i)=>[i,v])];
+ if(tracks.length)sources.push(['local','Мои файлы · '+tracks.length]);
+ render($('#sources'),options(sources,local?'local':m.selected??'auto'));
+ $('#musicNow').hidden=!ext&&!local;
+ const art=$('#nowArt');
+ if(art._url!==song.url){
+  art._url=song.url;
+  if(song.url){const img=new Image();img.alt='';img.src=song.url;art.replaceChildren(img)}
+  else art.innerHTML=I('music')
+ }
+ textAt('#nowTitle',song.t);textAt('#nowArtist',[song.u,ext&&song.u!==m.source?m.source:''].filter(Boolean).join(' · '));
+ for(const b of all('[data-transport]')){
+  const k=b.dataset.transport,original=$('#'+k);
+  b.disabled=original.disabled;b.ariaLabel=b.title=original.ariaLabel;render(b,I(k==='play'&&playing()?'pause':k))
+ }
+ const source=ext&&appID(m.source),app=source&&items.find(a=>!a.site&&!a.tool&&appID(a.name)===source);
+ render($('#sourceLink'),app?'<button class="secondary" data-run="'+h(app.id)+'">'+I('expand')+h(source==='yandexmusic'?'Открыть Яндекс Музыку':'Открыть '+app.name)+'</button>':'');
+ render($('#modes'),ext?(m.shuffle?button('shuffle',m.shuffled?'Вперемешку ✓':'Вперемешку','','pick'):'')+(m.repeat?button('repeat',['Без повтора','Повтор списка','Один трек'][m.loop]||'Повтор','','pick'):''):'');
+ $('#sleepRow').hidden=!ext;
+ const timer=$('#sleep');
+ textAt('#sleep option',m.sleep?'Отключить · '+fmt(m.sleep):'Выключен');
+ textAt('#musicHint',local?'Мои файлы · '+(current+1)+' из '+tracks.length+' · до выхода из NOVA':m.error||(ext?(source==='yandexmusic'?'Очередь треков открывается в плеере Яндекс Музыки.':'Следующие треки доступны в самом плеере.'):'Включи музыку в приложении или добавь свои файлы.'));
+ const list=$('#queue');
+ if(list.childElementCount!==(local?tracks.length:0)){
+  list.replaceChildren();
+  if(local)tracks.forEach((t,i)=>{
+   const b=document.createElement('button');b.dataset.track=i;b.title=t.t;
+   b.innerHTML='<span>'+h(t.t)+'</span><i></i>';list.append(b)
+  })
+ }
+ for(const b of list.children){
+  const active=current===+b.dataset.track;
+  if(b.ariaPressed!==String(active)){b.ariaPressed=String(active);if(active)b.scrollIntoView({block:'nearest'})}
+  render(b.lastChild,I(active&&playing()?'pause':'play'))
+ }
+}
+function more(){
+ const backup=under.hidden?[]:['squares','spreadDesk','showGrid','snap','undo','redo','lock'].filter(k=>!$('#'+k).offsetWidth);
+ const shortcuts=backup.map(k=>{const el=$('#'+k);return '<button class="secondary" data-shortcut="'+k+'" '+(el.disabled?'disabled':'')+'>'+h(el.title)+'</button>'}).join('');
+ openDesk('more','Другие действия','<div class="moreRows">'+button('mini','Свернуть в островок','fold')+button('monitor','Перенести на другой монитор','expand')+button('hideNova','Скрыть NOVA','down')+button('help','Справка и клавиши','list')+shortcuts+(!under.hidden&&!$('#step').offsetWidth?'<label>Шаг сетки<select class="field" data-gridstep>'+$('#step').innerHTML+'</select></label>':'')+'</div>');
+ for(const b of all('[data-shortcut]'))b.onclick=()=>{ui.close();$('#'+b.dataset.shortcut).click()};
+ const field=$('[data-gridstep]');
+ if(field){field.value=String(prefs.step);field.onchange=()=>$('#step').onchange({target:field})}
 }
 let settingsTab=0;
 function updateStatus(){
@@ -72,7 +126,7 @@ function settings(tab=settingsTab){
   '<h3>Открыть NOVA</h3><select class="field" id="hotkey">'+options([[0,'Ctrl + Alt + Space'],[1,'Ctrl + Alt + N'],[2,'Ctrl + Shift + Space']],state.settings.hotkey)+'</select>'+[['Островок','Ctrl + Alt + I'],['Запуск','Ctrl + Alt + K'],['Игровой режим','Ctrl + Alt + G'],['Панель виджетов','T'],['Сетка','G'],['Привязка','S']].map(([label,key])=>'<div class="setting">'+label+'<kbd>'+key+'</kbd></div>').join(''),
   toggle('updates','Автообновления')+'<p>Проверять GitHub раз в сутки. Новая версия загрузится в фоне и установится при выходе из NOVA.</p><h3 id="updateStatus"></h3><button class="primary" id="checkUpdate"></button>'
  ][tab];
- openDesk('settings','Настройки NOVA',tabs+body+'<div class="foot"><span>NOVA 8.2.1</span>'+button('quit','Выйти из NOVA','close','exit')+'</div>');
+ openDesk('settings','Настройки NOVA',tabs+body+'<div class="foot"><span>NOVA 8.2.2</span>'+button('quit','Выйти из NOVA','close','exit')+'</div>');
  updateStatus();
  all('[data-tab]').forEach(el=>el.onclick=()=>settings(+el.dataset.tab));
  if($('#hotkey'))$('#hotkey').onchange=e=>post('setting',{key:'hotkey',value:+e.target.value})
@@ -141,14 +195,15 @@ function statsPage(){
 }
 
 const actions={
+ more,mini:()=>{ui.close();post('mini')},hideNova:()=>{ui.close();post('hide')},
  launch:library,profiles,games:gamePage,system:statsPage,settings,audio:audioPanel,duck:duckPanel,queue,theme:()=>{openDesk('theme','Оформление','');palettePanel()},
- help:()=>openDesk('help','Как пользоваться NOVA','<h3>Музыка</h3><p>Выбери плеер в меню очереди. Нажми на шкалу для перемотки, если её поддерживает приложение. Наведи курсор на шкалу, чтобы увидеть волну. Для внешних плееров рисунок заполняется во время прослушивания.</p><h3>Микшер</h3><p>Наушники открывают устройства и все каналы. Клик по приложению отключает его звук.</p><h3>Раскладка</h3><p>Тяни за фон или точки. Меняй размер за край, дважды нажми на нижний правый угол для квадрата. В «Виджетах» можно отделить микшер и автоприглушение.</p><p>T · Скрыть или вернуть панель виджетов<br>G · Сетка<br>S · Привязка<br>Alt · Без привязки<br>Ctrl + Z · Отменить<br>Ctrl + K · Запуск<br>Пробел · Пауза</p>'+button('settings','Настройки','gear')),
+ help:()=>openDesk('help','Как пользоваться NOVA','<h3>Музыка</h3><p>Нажми на название трека или открой «Музыку» на нижней панели. Нажми на шкалу для перемотки, если её поддерживает приложение. Наведи курсор на шкалу, чтобы увидеть волну. Для внешних плееров рисунок заполняется во время прослушивания.</p><h3>Микшер</h3><p>Наушники открывают устройства и все каналы. Клик по приложению отключает его звук.</p><h3>Раскладка</h3><p>Тяни за фон или точки. Меняй размер за край, дважды нажми на нижний правый угол для квадрата. В «Виджетах» можно отделить микшер и автоприглушение.</p><p>T · Скрыть или вернуть панель виджетов<br>G · Сетка<br>S · Привязка<br>Alt · Без привязки<br>Ctrl + Z · Отменить<br>Ctrl + K · Запуск<br>Пробел · Пауза</p>'+button('settings','Настройки','gear')),
  create:()=>editor(),done:()=>ui.close(),load:()=>$('#files').click(),site,manual:()=>post('manual'),
  runGame:()=>{const e=selectedGame();if(e)post('run',{key:e.id})},
  pickDuck:()=>post('duck',{key:'pick'}),checkDuck:()=>{if(!state.duck.on)post('duck',{key:'enabled',on:true});post('test');ui.close()},
  follow:()=>{post('setting',{key:'follow'});ui.close()},stopSleep:()=>{post('sleep',{value:0});ui.close()},
  pick:()=>post('pick'),pickGame:()=>post('pick',{on:true}),rescan:()=>post('rescan'),undoMix:()=>{post('undo');ui.close()},
- monitor:()=>post('monitor'),quit:()=>post('quit'),taskmgr:()=>post('taskmgr'),shuffle:()=>{post('shuffle');ui.close()},repeat:()=>{post('repeat');ui.close()}
+ monitor:()=>post('monitor'),quit:()=>post('quit'),taskmgr:()=>post('taskmgr'),shuffle:()=>post('shuffle'),repeat:()=>post('repeat')
 };
 $('#manage').onclick=()=>manage();
 document.addEventListener('click',e=>{
@@ -167,7 +222,7 @@ document.addEventListener('click',e=>{
  if(d.mute)post('mute',{key:d.mute,on:!state.apps.find(a=>a.key===d.mute)?.muted});
  if(d.group)post('duck',{key:d.group,app:d.app});
  if(d.ducken)post('duck',{key:'enabled',on});
- if(d.track!==undefined){const i=+d.track;if(i===current)control('play');else change(i,true);ui.close()}
+ if(d.track!==undefined){const i=+d.track;if(i===current)control('play');else change(i,true);refreshMusic()}
 });
 ui.addEventListener('close',()=>{if(!ui.open)page=''});
 document.addEventListener('keydown',e=>{
@@ -197,7 +252,7 @@ window.receive=function(kind,v){
  pins=[...items.filter(e=>e.pin!=null).map(e=>[e.pin,e.id]),...v.pins.map((id,i)=>[i,id]).filter(([,id])=>id.startsWith('site:'))].sort((a,b)=>a[0]-b[0]).map(a=>a[1]);
  if(ui.open&&page==='games')gamePage()
  }else pictures=v;
- paintLaunch();paintGame();if(ui.open&&page==='launch')fillLibrary();return
+ paintLaunch();paintGame();if(ui.open&&page==='queue')refreshMusic();if(ui.open&&page==='launch')fillLibrary();return
  }
  const prev=state;state=v;
  if(ui.open&&page==='games'&&JSON.stringify(prev.profiles)!==JSON.stringify(v.profiles))gamePage();

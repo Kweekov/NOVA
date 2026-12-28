@@ -5,14 +5,14 @@ const cfg=get('player',{theme:-1,fold:false,game:''}),save=()=>localStorage.setI
 const desk=get('desk',{order:Object.keys(widgetNames),hidden:[]}),keep=()=>localStorage.setItem('desk',JSON.stringify(desk));
 const shell=$('#shell'),rack=$('#rack'),mini=false;
 let state={apps:[],media:{sources:[]},settings:{},profiles:{},pinned:[],stats:[],outputs:[],duck:{sources:[],targets:[],extra:[]}};
-let items=[],pins=[],pictures={},current=0,mode='auto',coverUrl='',extKey='',trackKey='',pendingSeek=0;
+let items=[],pins=[],pictures={},current=-1,mode='auto',coverUrl='',extKey='',trackKey='',pendingSeek=0;
 const music=new Audio(),pct=v=>Math.round(v*100),external=()=>mode==='auto'&&!!(state.media.source||state.media.title);
 const render=(el,html)=>{if(el&&el._html!==html){el.innerHTML=html;el._html=html}};
 const textAt=(s,t)=>{const a=$(s);if(a&&a.textContent!==String(t))a.textContent=t};
 const clip=s=>'<em class="clip">'+h(s)+'</em>';
 function playing(){return external()?state.media.playing:!music.paused}
 function report(art){
- if(external())return;
+ if(mode!=='local'||!tracks[current])return;
  const t=tracks[current];post('local',{title:t.t,artist:t.u,playing:!music.paused,time:music.currentTime,duration:music.duration,art})
 }
 function localCover(){
@@ -23,8 +23,9 @@ function localCover(){
  image.src=t.url
 }
 function change(i,start=false){
+ if(!tracks.length)return;
  if(external()&&state.media.playing&&state.media.play)post('play');
- mode='local';current=(i+tracks.length)%tracks.length;
+ mode='local';trackKey='';current=(i+tracks.length)%tracks.length;
  const song=tracks[current];music.src=song.audio;
  if(song.file&&song.file.size<100*1024*1024&&!song.decoded){song.decoded=true;readWave(song).catch(()=>{})}
  showTrack();if(start)playLocal()
@@ -32,7 +33,7 @@ function change(i,start=false){
 function playLocal(){music.play().catch(e=>{if(e.name!=='AbortError')tip('Не удалось воспроизвести файл')})}
 function control(cmd){
  if(external())return post(cmd);
- if(mode!=='local')return change(current+(cmd==='prev'?-1:cmd==='next'?1:0),true);
+ if(mode!=='local')return queue();
  if(cmd==='play'){if(music.paused)playLocal();else music.pause()}
  else change(current+(cmd==='prev'?-1:1),playing())
 }
@@ -75,7 +76,7 @@ function showMeters({master,channels}){
 function drawSignal(){
  if(!$('.wave').matches(':hover,:focus-within'))return;
  const w=signal.clientWidth,h=signal.clientHeight,dpr=devicePixelRatio;
- const data=external()?peaks:tracks[current].wave;
+ const data=external()?peaks:songNow().wave;
  if(!w||!h||!data?.length)return;
  const count=Math.max(8,Math.min(94,Math.floor(w/5)));
  const ac=getComputedStyle(signal).getPropertyValue('--ac').trim();
@@ -103,7 +104,7 @@ $('.wave').addEventListener('pointerenter',drawSignal);
 $('#seek').addEventListener('focus',drawSignal);
 new ResizeObserver(drawSignal).observe(signal);
 function showTrack(){
- let a=tracks[current];$('#title').textContent=a.t;$('#artist').textContent=a.u;
+ let a=songNow();$('#title').textContent=a.t;$('#artist').textContent=a.u;
  resetSignal();cover();theme();pendingSeek=0;progress();
  if(mode==='local'){localCover();report()}
 }
@@ -116,23 +117,26 @@ function syncPlayer(){
  tracks[-1]={t:m.title||m.source,u:m.artist||m.source,url:coverUrl,custom:!!coverUrl,p:0,wave:null};
  post('local',{title:null});showTrack()
  }
- }else if(current===-1){current=0;trackKey='';showTrack()}
+ }else if(mode==='auto'&&(current!==-1||tracks[-1])){current=-1;delete tracks[-1];trackKey='';extKey='';showTrack()}
  progress()
 }
 function progress(){
  if(!playing())$('.wave').style.setProperty('--pulse','0px');
- const m=state.media,ext=external(),t=ext?m.position:music.currentTime,d=ext?m.duration:music.duration||19.93;
- render($('#play'),I(playing()?'pause':'play'));$('#play').ariaLabel=playing()?'Пауза':'Воспроизвести';
- for(const key of ['prev','play','next'])$('#'+key).disabled=ext&&!m[key];
- $('#seek').disabled=ext&&(!m.seek||!d);textAt('#total',fmt(d));
+ const m=state.media,ext=external(),t=ext?m.position:mode==='local'?music.currentTime:0,d=ext?m.duration:mode==='local'?music.duration||0:0;
+ const idle=!ext&&mode==='auto';
+ shell.classList.toggle('emptyPlayer',idle);
+ render($('#play'),I(idle?'add':playing()?'pause':'play'));$('#play').ariaLabel=idle?'Выбрать музыку':playing()?'Пауза':'Воспроизвести';
+ for(const key of ['prev','play','next'])$('#'+key).disabled=ext?!m[key]:key!=='play'&&(idle||tracks.length<2);
+ $('#seek').disabled=idle||!d||ext&&!m.seek;textAt('#total',fmt(d));
  if(performance.now()>=pendingSeek&&!$('#seek').matches(':active'))positionAt(t,d);
+ if(ui.open&&page==='queue')refreshMusic();
 }
 function positionAt(t,d){
  const p=d?Math.min(1,t/d):0;textAt('#elapsed',fmt(t));$('.wave').style.setProperty('--part',(p*100)+'%');
  $('#seek').value=Math.round(p*1000);drawSignal();$('#seek').setAttribute('aria-valuetext',fmt(t)+' из '+fmt(d))
 }
 for(const cmd of ['play','next','prev'])$('#'+cmd).onclick=()=>control(cmd);
-music.onended=()=>change(current+1,true);
+music.onended=()=>{if(mode==='local'&&current+1<tracks.length)change(current+1,true);else progress()};
 music.onplay=music.onpause=music.ontimeupdate=music.ondurationchange=()=>{if(mode==='local'){progress();report()}};
 $('#seek').oninput=e=>{
  const p=+e.target.value/1000,d=external()?state.media.duration:music.duration;
@@ -140,8 +144,9 @@ $('#seek').oninput=e=>{
  else if(d)music.currentTime=d*p;
  else{change(current);music.addEventListener('loadedmetadata',()=>music.currentTime=music.duration*p,{once:true})}
 };
-$('#seek').onpointermove=e=>{let r=e.target.getBoundingClientRect(),p=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));textAt('#peek',fmt(p*(external()?state.media.duration:music.duration||19.93)));$('#peek').style.left=p*100+'%'};
-$('#mini').onclick=()=>post('mini');
+$('#seek').onpointermove=e=>{let r=e.target.getBoundingClientRect(),p=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));textAt('#peek',fmt(p*(external()?state.media.duration:music.duration||0)));$('#peek').style.left=p*100+'%'};
+$('.titles').onclick=()=>queue();
+$('.titles').onkeydown=e=>{if(e.key==='Enter'||e.code==='Space'){e.preventDefault();e.stopPropagation();queue()}};
 function paintRange(el,v){el.style.setProperty('--pos',v+'%')}
 const lookup=id=>state.apps.find(a=>a.app===id)?.name||({'discord':'Discord','яндекс музыка':'Яндекс Музыка',spotify:'Spotify',steam:'Steam',teamspeak:'TeamSpeak'})[id]||id;
 function rangeHTML(a){
@@ -239,6 +244,6 @@ function buildDesk(){
  paintGame();paintProfiles();paintLaunch();drawStats();keep();mountDesk()
 }
 const endHidden=document.createElement('button');endHidden.id='endHidden';endHidden.hidden=true;
-endHidden.innerHTML=I('stop')+'Завершить сеанс';endHidden.onclick=()=>post('manual');$('.under').append(endHidden);
+endHidden.title='Завершить сеанс';endHidden.innerHTML=I('stop')+'Завершить сеанс';endHidden.onclick=()=>post('manual');$('.under').append(endHidden);
 fold();showTrack();
 

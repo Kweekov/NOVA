@@ -1,27 +1,25 @@
 // Publish geometry only when a widget, dialog or toolbar actually moved.
 // The host applies one native region, so the gaps are outside the window.
-$('#monitor').innerHTML=glyph('M3 4h18v13H3z M9 21h6 M12 17v4 M8 10h8m-3-3 3 3-3 3');
-$('#monitor').onclick=()=>post('monitor');
-$('#hideNova').onclick=()=>post('hide');
-const collapseToolbar=$('#collapseToolbar'),restoreToolbar=$('#restoreToolbar');
-collapseToolbar.innerHTML=glyph('M5 7l7 7 7-7M5 19h14');
+$('#manage i').innerHTML=glyph('M3 3h7v10H3zM14 3h7v6h-7zM14 13h7v8h-7zM3 17h7v4H3z');
+const collapseToolbar=$('#collapseToolbar');
+$('#barMore').innerHTML=glyph('M5 12h.2M12 12h.2M19 12h.2').replace('1.8','3.5');
 function displayToolbar(visible,save=true){
- const transferFocus=under.contains(document.activeElement)||document.activeElement===restoreToolbar;
+ const transferFocus=under.contains(document.activeElement);
  if(!visible&&moving)endGesture(true);
  document.body.classList.toggle('viewOnly',!visible);
  under.hidden=!visible;
- restoreToolbar.hidden=visible;
+
  const setting=$('[data-toolbar]');
  if(setting)setting.setAttribute('aria-checked',String(visible));
- if(transferFocus)(visible?collapseToolbar:restoreToolbar).focus({preventScroll:true});
+ if(transferFocus)(visible?collapseToolbar:panelFor('player')).focus({preventScroll:true});
  if(save){
   prefs.hideToolbar=!visible;
   layoutSave();
   scheduleShape();
  }
 }
-collapseToolbar.onclick=()=>displayToolbar(false);
-restoreToolbar.onclick=()=>displayToolbar(true);
+collapseToolbar.onclick=()=>{if(ui.open)ui.close();displayToolbar(false)};
+
 displayToolbar(!prefs.hideToolbar,false);
 
 const contextMenu=document.createElement('div');
@@ -60,7 +58,7 @@ scheduleShape()
 const panelHead=$('.panelHead');
 const panelBack=$('#panelBack');
 const panelStack=[];
-const panelIcons={launch:'grid',games:'game',profiles:'head',edit:'mixer',audio:'mixer',stats:'chart',settings:'gear',manage:'grid',duck:'wave',queue:'music',theme:'palette',site:'globe',help:'star'};
+const panelIcons={more:'list',launch:'grid',games:'game',profiles:'head',edit:'mixer',audio:'mixer',stats:'chart',settings:'gear',manage:'grid',duck:'wave',queue:'music',theme:'palette',site:'globe',help:'star'};
 const panelKey=()=>innerWidth+'x'+innerHeight;
 const panelLocations=get('tool-positions',{});
 let panelMove=null,panelAnchor=null,returning=false;
@@ -74,7 +72,7 @@ document.addEventListener('click',e=>{
 function preparePanel(key,first){
  if(first)panelStack.length=0;
  else if(!returning&&page!==key){
-  const nested={settings:['games','audio','theme','manage'],audio:['duck'],games:['edit'],launch:['site'],profiles:['edit','games']};
+  const nested={more:['help','settings','manage','theme','queue'],settings:['games','audio','theme','manage'],audio:['duck'],games:['edit'],launch:['site'],profiles:['edit','games']};
   if(nested[page]?.includes(key))panelStack.push({name:page,scroll:content.scrollTop,search:$('#search')?.value});
   else panelStack.length=0
  }
@@ -164,7 +162,7 @@ document.addEventListener('contextmenu',e=>{
  const tile=e.target.closest('.tile'),id=e.target.closest('.launchers [data-run]')?.dataset.run;
  const k=e.target.closest('#mixDock')?'mix':e.target.closest('#auto')?'auto':tile?.dataset.tile;
  const rows=[],add=(name,icon,fn)=>rows.push({name,icon,fn});
- const specific={player:['Очередь','music','queue'],launch:['Приложения и сайты','grid','launch'],game:['Игровые профили','game','games'],profiles:['Профили звука','head','profiles'],system:['Система','chart','system'],mix:['Открыть микшер','mixer','audio'],auto:['Автоприглушение','wave','duck']}[k];
+ const specific={player:['Музыка','music','queue'],launch:['Приложения и сайты','grid','launch'],game:['Игровые профили','game','games'],profiles:['Профили звука','head','profiles'],system:['Система','chart','system'],mix:['Открыть микшер','mixer','audio'],auto:['Автоприглушение','wave','duck']}[k];
  if(id&&pins.includes(id)){
   const i=pins.indexOf(id);
   if(i>0)add('Переместить назад','up',()=>post('order',{key:id,target:pins[i-1]}));
@@ -172,12 +170,14 @@ document.addEventListener('contextmenu',e=>{
   add('Открепить','close',()=>post('pin',{key:id}));
  }
  if(specific)add(specific[0],specific[1],actions[specific[2]]);
- if(k==='player')add('Оформление','palette',actions.theme);
+ if(k==='player')add('В островок','fold',actions.mini);
  if(rows.length)rows.push(null);
+ if(prefs.lock&&under.hidden)add('Показать панель','grid',()=>displayToolbar(true));
  if(prefs.lock||under.hidden)add('Изменить расположение','unlocked',()=>{displayToolbar(true);if(prefs.lock)togglePref('lock')});
  if(!under.hidden)add('Скрыть панель','down',()=>displayToolbar(false));
  add('Виджеты','grid',()=>{displayToolbar(true);manage()});
  add('Настройки','gear',actions.settings);
+ add('Другие действия','list',actions.more);
  contextMenu.replaceChildren();
  for(const row of rows){
   if(!row){contextMenu.append(document.createElement('hr'));continue}

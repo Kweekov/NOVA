@@ -37,19 +37,19 @@ with sync_playwright() as pw:
   p.wait_for_timeout(175)
   assert not errors,errors
   assert p.is_visible('#widgetToolbar')==want
-  assert p.is_visible('#restoreToolbar')!=want
+  assert not p.locator('#shell .navtools, #shell [data-action=settings], #restoreToolbar').count()
   assert ev("events.filter(e=>e.cmd==='shape').at(-1).rects.length===layers().length+Number(!under.hidden)")
   assert not ev("events.some(e=>e.cmd==='hide')")
  before=ev("layers().map(t=>t.box)")
  click('#collapseToolbar');toolbar_visible(False);shot('hidden')
  assert before==ev("layers().map(t=>t.box)")
  assert ev('JSON.parse(localStorage.getItem(keyDesk)).hideToolbar')
- click('#restoreToolbar');toolbar_visible(True)
+ p.keyboard.press('t');toolbar_visible(True)
  p.keyboard.press('t');toolbar_visible(False)
  ev("receive('toolbar',true)");toolbar_visible(True)
  click('[data-action=settings]');click('[data-toolbar]');p.keyboard.press('Escape');toolbar_visible(False)
  p.keyboard.press('t');toolbar_visible(True)
- for width in [360,410,480,535,710,840,1100]:
+ for width in [360,410,480,535,710,725,770,840,1100]:
   p.set_viewport_size(dict(width=width,height=760));check()
   assert ev("under.scrollWidth<=under.clientWidth+1"),(width,ev("[under.clientWidth,under.scrollWidth]"))
  for sel in ['#rule','[data-panel=queue]','[data-panel=theme]','#devices','[data-action=settings]','#manage','#w-launch .wtitle','#w-game .wtitle','#w-system .wtitle','#w-profiles .wtitle','[data-action=create]']:
@@ -68,8 +68,8 @@ with sync_playwright() as pw:
   assert not errors,errors
  click('#squares');check('sq');shot('squares')
  click('#collapseToolbar');toolbar_visible(False);check('sq')
- assert ev("$('#mini').getBoundingClientRect().right<=shell.getBoundingClientRect().right")
- click('#restoreToolbar');toolbar_visible(True)
+ assert ev("!$('#shell .navtools')")
+ p.keyboard.press('t');toolbar_visible(True)
  click('#squares');click('#showGrid');click('#snap');check('snap')
  click('#spreadDesk');check('snap')
  click('#snap');check()
@@ -90,7 +90,7 @@ with sync_playwright() as pw:
  print('PASS 11 panels, profile save, multi-select, squares, snap, spread, no collisions, gestures, click seek',ev('events.length'))
  click('#collapseToolbar');toolbar_visible(False)
  p.reload();p.wait_for_timeout(450);toolbar_visible(False)
- click('#restoreToolbar');toolbar_visible(True)
+ p.keyboard.press('t');toolbar_visible(True)
  print('PASS toolbar, persistent visibility, compact controls, geometry, tray event')
  click('#squares');click('#collapseToolbar');toolbar_visible(False)
  assert ev("all('.edge,.sort').every(e=>!e.getClientRects().length)")
@@ -139,5 +139,41 @@ with sync_playwright() as pw:
  click('#close')
  assert not errors,errors
  print('PASS 9 shortcuts, drag reorder without launch, right-click, floating dialog, tabs, master and session meters, pause')
+ click('#barMore')
+ assert p.is_visible('[data-action=mini]') and p.is_visible('[data-action=hideNova]')
+ click('#close')
+ ev("receive('state',{...state,artwork:null,media:{sources:[]}})")
+ click('.titles')
+ assert ev("page==='queue'&&!tracks.length&&!$('#queue').children.length&&!$('#musicNow').offsetHeight")
+ ev("""()=>{receive('library',{items:[{id:'ym',name:'Яндекс Музыка'}],sites:{},pins:[]});
+ receive('state',{...state,artwork:scene(0,0).slice(5,-2),media:{source:'Яндекс Музыка',sources:['Яндекс Музыка'],title:'Орбита',artist:'Спутник',next:true,play:true,prev:true,seek:true,playing:true,duration:199,position:23}})}""")
+ p.wait_for_timeout(300)
+ assert ev("$('#nowTitle').textContent==='Орбита' && $('#nowArt img').naturalWidth>0 && $('#sourceLink button').dataset.run==='ym'")
+ shot('music')
+ click('[data-transport=next]')
+ assert ev("events.some(e=>e.cmd==='next')")
+ ev("receive('state',{...state,artwork:null,media:{...state.media,playing:false,title:'Луна',artist:'Ночь',sleep:140}})")
+ assert ev("$('#nowTitle').textContent==='Луна' && $('#nowArtist').textContent.includes('Ночь') && !$('#nowArt img') && $('#sleep option').textContent.includes('2:20') && !$('#queue').childElementCount")
+ import wave,io
+ f=io.BytesIO()
+ with wave.open(f,'wb') as wav:
+  wav.setparams((1,2,8000,0,'NONE','NONE'))
+  wav.writeframes(bytes(80000))
+ p.set_input_files('#files',[dict(name=x+'.wav',mimeType='audio/wav',buffer=f.getvalue()) for x in ('One','Two')])
+ p.wait_for_function("() => mode==='local' && !music.paused")
+ assert ev("$('#queue').childElementCount===2 && $('#nowTitle').textContent==='One'")
+ click('[data-transport=next]')
+ assert ev("$('#queue [aria-pressed=true]').dataset.track==='1' && $('#nowTitle').textContent==='Two'")
+ shot('local')
+ p.select_option('#sources','auto')
+ assert ev("mode==='auto'&&music.paused&&$('#nowTitle').textContent==='Луна'&&!$('#queue').childElementCount")
+ ev("receive('state',{...state,media:{sources:[]}})")
+ assert ev("$('#shell').classList.contains('emptyPlayer')&&!$('#musicNow').offsetHeight")
+ p.select_option('#sources','local')
+ assert ev("$('#nowTitle').textContent==='Two'")
+ p.select_option('#sources','auto')
+ assert ev("current===-1 && !$('#musicNow').offsetHeight")
+ assert not errors,errors
+ print('PASS empty player, live Windows session, transport, local files, source switching')
  br.close()
 

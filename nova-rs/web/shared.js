@@ -3,8 +3,9 @@ const ui=$('#dialog'),content=$('#contents'),root=document.documentElement;
 all('[data-icon]').forEach(n=>n.innerHTML=I(n.dataset.icon));
 let toastT;
 function tip(t){if(ui.open){let box=$("#panelTip")||ui.appendChild(document.createElement("div"));box.id="panelTip";box.textContent=t;clearTimeout(toastT);toastT=setTimeout(()=>box.remove(),2600);return}$('#toast').textContent=t;$('#toast').classList.add('visible');clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').classList.remove('visible'),2300)}
-const src=clips.map(([path])=>path);
-const tracks=[['Night Drive','Pulse District',0,0],['Stillwater','Mountain Air',1,1],['Frostline','Quiet Atlas',2,2],['Afterglow','Northern Echo',3,3]].map(([t,u,p,id],i)=>({t,u,p,id,audio:src[i],wave:clips[i][1],url:scene(p,id).slice(5,-2)}));
+const tracks=[];
+const idleSong={t:'Нет музыки',u:'Выбрать источник',url:'',p:0,wave:[]};
+const songNow=()=>tracks[current]||idleSong;
 function folding(){cfg.fold=!cfg.fold;fold();save()}
 function fold(){$('#fold').setAttribute('aria-expanded',!cfg.fold);$('#sliders').classList.toggle('folded',cfg.fold);$('#channels').inert=cfg.fold}
 $('#fold').onclick=folding;
@@ -19,12 +20,12 @@ async function readWave(song){
 }
 let coverGeneration=0;
 function cover(){
- const revision=++coverGeneration,song=tracks[current],box=$('#cover');
+ const revision=++coverGeneration,song=songNow(),box=$('#cover');
  const clear=()=>{if(revision===coverGeneration){box.replaceChildren();box.classList.add('unavailable')}};
  if(!song.url){clear();return}
  const img=new Image();img.alt='';
  img.onload=()=>{
- if(revision!==coverGeneration||tracks[current]!==song||img.src!==song.url)return;
+ if(revision!==coverGeneration||songNow()!==song||img.src!==song.url)return;
  box.classList.remove('unavailable');
  const old=all('#cover img');
  img.classList.toggle('album',!!song.custom&&!song.url.startsWith('blob:'));
@@ -53,7 +54,7 @@ function extract(img,song){
  song.dynamic=['Из обложки',mix(color,'#ffffff',.54),mix(color,'#0c0d11',.91),mix(color,'#17151e',.69),color];theme()
 }
 function theme(){
- const t=tracks[current],p=cfg.theme===-1?(t.dynamic||palettes[t.p]):palettes[cfg.theme];
+ const t=songNow(),p=cfg.theme===-1?(t.dynamic||palettes[t.p]):palettes[cfg.theme];
  const [,ac,d,k,m]=p;
  Object.entries({ac,ink:d,base:mix(d,'#0e0e12',.42),plate:mix(d,k,.42),glow:mix(k,m,.31),rim:mix(k,d,.53)}).forEach(([name,v])=>root.style.setProperty('--'+name,v));
  $('#sky').style.backgroundImage=t.url?'url("'+t.url+'")':'none';
@@ -65,12 +66,12 @@ ui.onclick=e=>{if(e.target===ui){let r=ui.getBoundingClientRect();if(e.clientX<r
 $('#files').onchange=e=>{
  const files=Array.from(e.target.files).filter(f=>!f.type||music.canPlayType(f.type));if(!files.length){tip('Этот формат не поддерживается');return}
  let start=tracks.length;
- files.forEach((file,n)=>{let {p,id,url}=tracks[(start+n)%4];tracks.push({t:file.name.replace(/\.[^.]+$/,''),u:'На этом устройстве',p,id,url,audio:URL.createObjectURL(file),file,wave:Array(110).fill(22)})});
- e.target.value='';ui.close();change(start,true)
+ files.forEach((file,n)=>{const id=(start+n)%4,p=id,url=scene(p,id).slice(5,-2);tracks.push({t:file.name.replace(/\.[^.]+$/,''),u:'На этом устройстве',p,id,url,audio:URL.createObjectURL(file),file,wave:[]})});
+ e.target.value='';if(mode!=='local')change(start,true);if(page==='queue'&&ui.open)refreshMusic()
 };
 $('#photo').onchange=e=>{const file=e.target.files[0];if(!file)return;
- const t=tracks[current],img=new Image(),url=URL.createObjectURL(file);
- img.onload=()=>{if(t.custom)URL.revokeObjectURL(t.url);t.custom=true;t.url=url;cfg.theme=-1;save();ui.close();cover();theme()};
+ const t=songNow(),img=new Image(),url=URL.createObjectURL(file);
+ img.onload=()=>{if(t.photo)URL.revokeObjectURL(t.url);t.photo=true;t.custom=true;t.url=url;cfg.theme=-1;save();ui.close();cover();theme()};
  img.onerror=()=>{URL.revokeObjectURL(url);ui.close();tip('Не удалось открыть изображение')};
  img.src=url;e.target.value=''
 };

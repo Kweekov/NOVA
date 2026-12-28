@@ -84,20 +84,6 @@ impl Host {
         let (tx, rx) = mpsc::channel();
         let view = WebViewBuilder::new_with_web_context(&mut ctx)
             .with_custom_protocol("nova".into(), |_, req| {
-                let wav: Option<&'static [u8]> = match req.uri().path() {
-                    "/0.wav" => Some(include_bytes!("../web/0.wav")),
-                    "/1.wav" => Some(include_bytes!("../web/1.wav")),
-                    "/2.wav" => Some(include_bytes!("../web/2.wav")),
-                    "/3.wav" => Some(include_bytes!("../web/3.wav")),
-                    _ => None,
-                };
-                if let Some(bytes) = wav {
-                    return wry::http::Response::builder()
-                        .header("Content-Type", "audio/wav")
-                        .header("Content-Length", bytes.len())
-                        .body(Cow::Borrowed(bytes))
-                        .unwrap();
-                }
                 let ok = req.uri().path() == "/";
                 wry::http::Response::builder()
                     .status(if ok { 200 } else { 404 })

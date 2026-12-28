@@ -66,7 +66,7 @@ const sizeWatch=new ResizeObserver(redraw);
 sizeWatch.observe(bottom);sizeWatch.observe($('#auto .summary'));sizeWatch.observe($('#meter'));
 new ResizeObserver(reposition).observe(viewport);
 window.addEventListener('resize',reposition);
-$('#mini').addEventListener('click',()=>{if(!mini)reposition()});
+
 $('#fold').addEventListener('click',redraw);
 new MutationObserver(redraw).observe($('#sliders'),{attributes:true,attributeFilter:['class']});
 function splitDock(k){
@@ -125,6 +125,7 @@ function updateBar(){
  canvas.classList.toggle('gridOn',prefs.grid);canvas.classList.toggle('dense',prefs.step===8);canvas.style.setProperty('--step',prefs.step+'px');
  for(const [id,key] of [['showGrid','grid'],['snap','snap'],['lock','lock']])$('#'+id).setAttribute('aria-pressed',String(prefs[key]));
  $('#step').value=String(prefs.step);
+ for(const field of all('[data-gridstep]'))field.value=String(prefs.step);
  $('#undo').disabled=prefs.lock||!historyBack.length;$('#redo').disabled=prefs.lock||!historyNext.length;
  $('#lock').innerHTML=I(prefs.lock?'locked':'unlocked');
  $('#lock').title=prefs.lock?'Разрешить перемещение':'Закрепить расположение';
@@ -213,7 +214,7 @@ canvas.addEventListener('pointerdown',e=>{
  if(mini||under.hidden||moving||e.button!==0||!e.isPrimary)return;
  const t=e.target.closest('.tile');if(!t)return;
  const prev=snapshot();if(!prefs.lock)bring(t);
- if(prefs.lock||e.target.closest('input,select,textarea,a,label,.wave,button:not(.sort):not(.wtitle)'))return;
+ if(prefs.lock||e.target.closest('input,select,textarea,a,label,.titles,.wave,button:not(.sort):not(.wtitle)'))return;
  const dir=e.target.closest('.edge')?.dataset.edge||'';
  moving={t,prev,dir,x:e.clientX,y:e.clientY,id:e.pointerId,box:{...t.box},scroll:viewport.scrollTop,active:false};
  if(!e.target.closest('button')){e.preventDefault();t.focus({preventScroll:true});t.setPointerCapture(e.pointerId)}
@@ -240,7 +241,7 @@ document.addEventListener('keydown',e=>{
  if(k==='KeyZ'||k==='KeyY'){e.preventDefault();replay(k==='KeyY'||e.shiftKey)}
  return
  }
- if(k==='KeyT'&&!e.altKey&&!e.shiftKey&&!e.repeat){e.preventDefault();displayToolbar(under.hidden);return}
+ if(k==='KeyT'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&!e.repeat){e.preventDefault();displayToolbar(under.hidden);return}
  if(k==='KeyG'&&!e.repeat)togglePref('grid');
  if(k==='KeyS'&&!e.repeat&&!e.altKey)togglePref('snap');
  if(prefs.lock||!e.target.matches('.tile,.sort')||!k.startsWith('Arrow'))return;

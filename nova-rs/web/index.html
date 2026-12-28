@@ -7,13 +7,8 @@
 <div id="shell">
 <div class="top">
   <div id="cover"></div>
-  <div class="navbar"><b><i data-icon="star"></i>NOVA</b><div class="navtools">
-  <button data-panel="queue" title="Очередь и свои треки" aria-label="Очередь и свои треки" data-icon="list"></button>
-  <button data-panel="theme" title="Оформление" aria-label="Оформление" data-icon="palette"></button>
-  <button id="restoreToolbar" hidden title="Показать панель виджетов · T" aria-label="Показать панель виджетов" aria-controls="widgetToolbar" data-icon="grid"></button>
-  <button id="mini" title="Свернуть в островок" aria-label="Свернуть в островок" data-icon="fold"></button>
-  </div></div>
-  <div class="now"><div class="titles"><h1 id="title"></h1><div id="artist"></div></div>
+  <div class="navbar"><b><i data-icon="star"></i>NOVA</b></div>
+  <div class="now"><div class="titles" role="button" tabindex="0" aria-label="Открыть музыку" title="Открыть музыку"><h1 id="title"></h1><div id="artist"></div></div>
    <div class="transport"><button id="prev" title="Предыдущий трек" aria-label="Предыдущий трек" data-icon="prev"></button>
    <button id="play" aria-label="Воспроизвести" data-icon="play"></button>
    <button id="next" title="Следующий трек" aria-label="Следующий трек" data-icon="next"></button></div>
@@ -31,18 +26,28 @@
 <aside id="rack" aria-label="Виджеты"></aside>
 </div>
 <div id="widgetToolbar" class="under" role="toolbar" aria-label="Расположение виджетов">
-<button id="manage"><i data-icon="grid"></i><span>Виджеты</span></button>
+<div class="barGroup primaryTools">
+<button id="manage" aria-label="Виджеты" title="Виджеты"><i data-icon="grid"></i><span>Виджеты</span></button>
+<button data-panel="queue" title="Музыка и источники" aria-label="Музыка"><i data-icon="music"></i><span>Музыка</span></button>
+<button data-panel="theme" title="Оформление" aria-label="Оформление" data-icon="palette"></button>
+</div>
+<div class="barGroup arrangeTools">
 <button id="squares" aria-label="Квадраты"></button>
 <button id="spreadDesk" title="Разнести все виджеты" aria-label="Разнести все виджеты"></button>
-<i class="divider"></i>
 <button id="showGrid" aria-pressed="false" title="Показать сетку · G" aria-label="Сетка"></button>
 <button id="snap" title="Привязка к сетке · S" aria-pressed="false" aria-label="Привязка к сетке"></button>
 <label class="step"><select id="step" title="Шаг сетки" aria-label="Шаг сетки"><option value="8">8 px</option><option value="16">16 px</option><option value="24">24 px</option><option value="32">32 px</option><option value="48">48 px</option><option value="64">64 px</option></select></label>
-<i class="divider"></i>
+</div>
+<div class="barGroup historyTools">
 <button id="undo" aria-label="Отменить" title="Отменить · Ctrl Z"></button>
 <button id="redo" aria-label="Повторить" title="Повторить · Ctrl Y"></button>
 <button id="lock" aria-label="Закрепить расположение" aria-pressed="false" title="Закрепить расположение"></button>
-<button data-action="settings" title="Настройки NOVA" aria-label="Настройки" data-icon="gear"></button><button id="monitor" title="Перенести виджеты на следующий монитор" aria-label="Перенести на другой монитор"></button><button id="collapseToolbar" title="Скрыть панель виджетов · T" aria-label="Скрыть панель виджетов" aria-controls="widgetToolbar"></button><button id="hideNova" title="Скрыть NOVA · Esc" aria-label="Скрыть NOVA" data-icon="close"></button><button id="layoutHelp" data-panel="help" aria-label="Как это работает?" title="Как это работает?">?</button>
+</div>
+<div class="barGroup">
+<button data-action="settings" title="Настройки NOVA" aria-label="Настройки" data-icon="gear"></button>
+<button id="barMore" title="Другие действия" aria-label="Другие действия" data-action="more"></button>
+<button id="collapseToolbar" title="Скрыть панель виджетов · T" aria-label="Скрыть панель виджетов" aria-controls="widgetToolbar"><i data-icon="check"></i><span>Готово</span></button>
+</div>
 </div>
 <output id="geometry" hidden></output>
 </main>

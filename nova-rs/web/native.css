@@ -56,15 +56,6 @@ body:not(.small) .under{background:var(--plate)}
 
 /* The reserved strip keeps every tile in place when the toolbar is hidden. */
 #widgetToolbar[hidden]{display:none!important}
-#restoreToolbar{color:var(--ac)}
-#widgetToolbar #collapseToolbar{color:var(--ac)}
-@container(max-width:290px){
- body:not(.small) #canvas #shell .navtools:has(#restoreToolbar:not([hidden])) button{width:24px}
-}
-@container(max-width:150px){
- body:not(.small) #canvas #shell .navtools:has(#restoreToolbar:not([hidden])) button{width:22px}
-}
-@media(max-width:535px){#widgetToolbar #layoutHelp,#widgetToolbar .divider{display:none}}
 @media(max-width:410px){body:not(.small) #widgetToolbar button{padding-inline:4px}}
 
 
@@ -208,3 +199,56 @@ body .fader output{position:absolute;right:7px;top:50%;transform:translateY(-50%
 
 #cover.unavailable{background:radial-gradient(ellipse at 68% 15%,var(--glow),var(--base) 75%)}
 #cover.unavailable:before{content:'♫';position:absolute;top:33%;left:50%;transform:translate(-50%,-50%);color:var(--ac);opacity:.4;font:600 clamp(28px,14cqh,64px) Inter}
+
+/* Desktop commands share one dock. Nothing floats over a compact cover. */
+body:not(.small) #widgetToolbar{
+ flex-wrap:nowrap;gap:6px;padding:5px;border-radius:16px;
+ background:linear-gradient(130deg,#ffffff0a,transparent 55%),var(--plate);
+ border:1px solid #ffffff20
+}
+#widgetToolbar .barGroup{display:flex;align-items:center;gap:2px;flex-shrink:0}
+#widgetToolbar .barGroup+.barGroup{padding-left:6px;border-left:1px solid #ffffff1a}
+#widgetToolbar button{width:34px;height:34px;min-height:34px;padding:0;gap:6px;border-radius:10px}
+#widgetToolbar button:hover{background:#ffffff14}
+#widgetToolbar .arrangeTools button span{display:none}
+#widgetToolbar #step{height:30px;min-height:30px;width:63px;font-size:12px;padding:0 3px;border-radius:8px}
+#widgetToolbar #collapseToolbar{background:var(--ac);color:var(--ink);font-weight:650}
+#widgetToolbar #collapseToolbar:hover{filter:brightness(1.09)}
+@media(min-width:770px){
+ #widgetToolbar .primaryTools button:has(span),#widgetToolbar #collapseToolbar{width:auto;padding-inline:10px}
+ #widgetToolbar .primaryTools span,#widgetToolbar #collapseToolbar span{display:inline}
+}
+@media(max-width:769px){#widgetToolbar button span{display:none}}
+@media(max-width:585px){#widgetToolbar :is(#squares,#spreadDesk){display:none}}
+@media(max-width:505px){#widgetToolbar :is(#undo,#redo){display:none}}
+@media(max-width:435px){#widgetToolbar .step{display:none}}
+@media(max-width:370px){#widgetToolbar button{width:30px}}
+@media(max-width:330px){#widgetToolbar .historyTools{display:none}}
+.titles{cursor:pointer}
+.titles:focus-visible{outline:2px solid var(--ac);outline-offset:3px;border-radius:5px}
+.titles:hover #title{color:var(--ac)}
+#shell.emptyPlayer .time{visibility:hidden}
+#shell.emptyPlayer :is(#prev,#next){visibility:hidden}
+#musicNow{display:flex;align-items:center;gap:3px;margin:14px 0}
+#nowArt,#nowArt img{width:46px;height:46px;border-radius:10px;object-fit:cover}
+#nowArt{flex:none;display:grid;place-items:center;background:#ffffff0b;color:var(--ac)}
+.nowText{flex:1;min-width:0;margin:0 6px}
+.nowText>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nowText strong{font-size:14px}
+.nowText span{font-size:12px;margin-top:3px;color:#fffb}
+#musicNow button{width:30px;height:30px;flex:none;border-radius:100%}
+#musicNow button svg,#queue button svg{width:15px;height:15px}
+#musicNow button[data-transport=play]{background:var(--ac);color:var(--ink)}
+#musicNow button:disabled{opacity:.42}
+#sleepRow,.moreRows label{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:550;margin-top:12px}
+#sleepRow .field,.moreRows .field{width:auto;max-width:60%;margin:0}
+#dialog :is(#sleepRow,#musicNow)[hidden],#dialog :is(#modes,#sourceLink,#queue):empty{display:none}
+#dialog #musicHint{display:block;text-align:left;line-height:1.45;margin:10px 0 12px}
+#dialog #queue{max-height:174px;overflow:auto;scrollbar-width:thin;margin:8px 0}
+#dialog #queue button{height:36px;font-size:13px;border-radius:8px}
+#queue button i{display:flex}
+.moreRows{display:grid;gap:5px}
+#dialog .moreRows button{justify-content:flex-start;gap:10px;margin:0}
+.moreRows svg{color:var(--ac)}
+
+#widgetToolbar #endHidden{color:var(--ac);font-size:0;gap:0}
