@@ -46,6 +46,21 @@ fn verify(m: &Manifest, key: &[u8]) -> Result<bool> {
     Ok(new > version(VERSION).unwrap())
 }
 fn fetch(url: &str, max: u64) -> Result<Vec<u8>> {
+    if let Ok(data) = request(url, max) {
+        return Ok(data);
+    }
+    // Some networks allow the GitHub API but reset the release assets CDN.
+    // The fallback is a fixed repo and filename, subject to the same signature,
+    // monotonic version, size and digest checks as the main endpoint.
+    let name = if max == MAX {
+        "NOVA-8-Setup-x64.exe"
+    } else {
+        "update.json"
+    };
+    let fallback = format!("https://api.github.com/repos/Kweekov/NOVA/contents/{name}?ref=updates");
+    request(&fallback, max)
+}
+fn request(url: &str, max: u64) -> Result<Vec<u8>> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .timeout_global(Some(Duration::from_secs(if max == MAX { 180 } else { 20 })))
@@ -53,8 +68,22 @@ fn fetch(url: &str, max: u64) -> Result<Vec<u8>> {
         .into();
     let mut reply = agent
         .get(url)
+        .header("User-Agent", "NOVA-Windows")
+        .header(
+            "Accept",
+            if url.starts_with("https://api.github.com/") {
+                "application/vnd.github.raw+json"
+            } else {
+                "*/*"
+            },
+        )
         .call()
-        .map_err(|_| "GitHub недоступен. Повторить позже")?;
+        .map_err(|e| {
+            #[cfg(test)]
+            eprintln!("request error: {e}");
+            let _ = e;
+            "GitHub недоступен. Повторить позже"
+        })?;
     if !reply.status().is_success() {
         return Err("Релиз недоступен");
     }

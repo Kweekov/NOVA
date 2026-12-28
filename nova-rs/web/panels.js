@@ -72,7 +72,7 @@ function settings(tab=settingsTab){
   '<h3>Открыть NOVA</h3><select class="field" id="hotkey">'+options([[0,'Ctrl + Alt + Space'],[1,'Ctrl + Alt + N'],[2,'Ctrl + Shift + Space']],state.settings.hotkey)+'</select>'+[['Островок','Ctrl + Alt + I'],['Запуск','Ctrl + Alt + K'],['Игровой режим','Ctrl + Alt + G'],['Панель виджетов','T'],['Сетка','G'],['Привязка','S']].map(([label,key])=>'<div class="setting">'+label+'<kbd>'+key+'</kbd></div>').join(''),
   toggle('updates','Автообновления')+'<p>Проверять GitHub раз в сутки. Новая версия загрузится в фоне и установится при выходе из NOVA.</p><h3 id="updateStatus"></h3><button class="primary" id="checkUpdate"></button>'
  ][tab];
- openDesk('settings','Настройки NOVA',tabs+body+'<div class="foot"><span>NOVA 8.2.0</span>'+button('quit','Выйти из NOVA','close','exit')+'</div>');
+ openDesk('settings','Настройки NOVA',tabs+body+'<div class="foot"><span>NOVA 8.2.1</span>'+button('quit','Выйти из NOVA','close','exit')+'</div>');
  updateStatus();
  all('[data-tab]').forEach(el=>el.onclick=()=>settings(+el.dataset.tab));
  if($('#hotkey'))$('#hotkey').onchange=e=>post('setting',{key:'hotkey',value:+e.target.value})

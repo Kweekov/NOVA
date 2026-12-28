@@ -18,6 +18,12 @@
 Get-FileHash -LiteralPath .\NOVA-8-Setup-x64.exe -Algorithm SHA256
 ```
 
+Если сервер файлов GitHub Releases недоступен, скачай ту же версию через API. Запусти команду в папке для загрузок и проверь SHA-256 по странице релиза.
+
+~~~powershell
+Invoke-WebRequest -Uri 'https://api.github.com/repos/Kweekov/NOVA/contents/NOVA-8-Setup-x64.exe?ref=updates' -Headers @{Accept='application/vnd.github.raw+json'} -OutFile .\NOVA-8-Setup-x64.exe
+~~~
+
 ## Если что-то не работает
 
 | Симптом | Что проверить |
