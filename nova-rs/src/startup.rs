@@ -36,6 +36,9 @@ pub fn enabled() -> bool {
 }
 
 pub fn set(enabled: bool) -> Result<(), String> {
+    if crate::test_profile::enabled() {
+        return Err("Тестовая сборка не меняет автозапуск NOVA 9".into());
+    }
     // The window may use another COM apartment. Shell links need a dedicated STA.
     std::thread::Builder::new()
         .name("nova-shortcut".into())

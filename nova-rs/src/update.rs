@@ -53,7 +53,7 @@ fn fetch(url: &str, max: u64) -> Result<Vec<u8>> {
     // The fallback is a fixed repo and filename, subject to the same signature,
     // monotonic version, size and digest checks as the main endpoint.
     let name = if max == MAX {
-        "NOVA-9-Setup-x64.exe"
+        "NOVA-10-Setup-x64.exe"
     } else {
         "update.json"
     };
@@ -118,7 +118,7 @@ fn download() -> Result<Option<Package>> {
         return Ok(None);
     }
     let data = fetch(
-        &format!("{RELEASE}/download/v{}/NOVA-9-Setup-x64.exe", m.version),
+        &format!("{RELEASE}/download/v{}/NOVA-10-Setup-x64.exe", m.version),
         MAX,
     )?;
     if !matches(&data, &m.sha256) {
@@ -155,6 +155,10 @@ impl Updater {
         self.package.is_some()
     }
     pub fn check(&mut self) {
+        if crate::test_profile::enabled() {
+            self.label = "Тестовая версия · обновления отключены".into();
+            return;
+        }
         if self.busy() || self.ready() {
             return;
         }
@@ -258,7 +262,7 @@ mod tests {
         assert_eq!(m.version, VERSION);
         assert_eq!(verify(&m, KEY), Ok(false));
         let data = fetch(
-            &format!("{RELEASE}/download/v{VERSION}/NOVA-9-Setup-x64.exe"),
+            &format!("{RELEASE}/download/v{VERSION}/NOVA-10-Setup-x64.exe"),
             MAX,
         )
         .unwrap();

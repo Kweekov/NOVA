@@ -1,12 +1,12 @@
-<h1 align="center">NOVA 9.2</h1>
+<h1 align="center">NOVA 10</h1>
 <p align="center">
   Игровые профили, микшер и плеер в виджетах рабочего стола Windows 11
 </p>
 <p align="center">
-  <strong><a href="https://github.com/Kweekov/NOVA/releases/latest/download/NOVA-9-Setup-x64.exe">Скачать для Windows x64</a></strong>
-  &nbsp;·&nbsp; <a href="https://github.com/Kweekov/NOVA/releases/latest/download/NOVA-9-demo.mp4">Видео без звука</a>
+  <strong><a href="https://github.com/Kweekov/NOVA/releases/latest/download/NOVA-10-Setup-x64.exe">Скачать для Windows x64</a></strong>
+  &nbsp;·&nbsp; <a href="https://github.com/Kweekov/NOVA/releases/latest/download/NOVA-10-demo.mp4">Видео без звука</a>
   &nbsp;·&nbsp; <a href="docs/INSTALL.md">Установка</a>
-  &nbsp;·&nbsp; <a href="docs/widgets/README.md">Mod SDK</a>
+  &nbsp;·&nbsp; <a href="sdk/README.md">Mod SDK</a>
   &nbsp;·&nbsp; <a href="https://github.com/Kweekov/NOVA/releases">Все версии</a>
 </p>
 
@@ -39,7 +39,19 @@
 
 </details>
 
-## Моды на Lua
+## Workshop
+
+Правый клик по виджету → **Workshop**. В локальном каталоге четыре готовых мода. **Pulse** меняет плеер, **Десятка** считает победы, **Итоги игры** сообщает длительность сеанса, а **Atelier** заменяет рабочий стол NOVA. Свои пакеты можно передавать через **Экспорт** и **Импорт**.
+
+![Локальный каталог Workshop с четырьмя модами](docs/workshop.png)
+
+Сначала выбери **Установить без запуска**. Включай только проверенные моды. После подтверждения код получает права твоего пользователя Windows, включая доступ к файлам, сети и запуску программ. Подтверждение привязано к содержимому пакета.
+
+На проверку новой оболочки есть 20 секунд. Для возврата открой меню NOVA в трее и выбери **Отключить моды и вернуть интерфейс**. Если приложение не открывается, закрой его через трей и запусти `NOVA.exe --safe-mode`.
+
+**[Скачать SDK для NOVA 10](https://github.com/Kweekov/NOVA/releases/latest/download/NOVA-10-Mod-SDK.zip)** · [Примеры Rust и Python](sdk/README.md) · [API](sdk/API.md) · [Тесты](sdk/test_sdk.py)
+
+## Виджеты на Lua
 
 **NOVA Mod SDK** позволяет написать виджет на Lua 5.4 в одном файле `*.nova.lua`. Например, можно вести счёт матча, сбрасывать его кнопкой и менять подпись в зависимости от результата. NOVA выводит виджет в текущей теме и сохраняет его значения.
 

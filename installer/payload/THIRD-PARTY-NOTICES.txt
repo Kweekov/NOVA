@@ -1,4 +1,4 @@
-﻿NOVA 9.2.0  |  Third-party notices  |  Windows x64
+﻿NOVA 10.0.0  |  Third-party notices  |  Windows x64
 
 Numbers in brackets point to full notices below. Repeated texts are printed once.
 The crate index includes Windows build dependencies from Cargo.lock and cargo metadata.

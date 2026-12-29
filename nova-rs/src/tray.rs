@@ -81,7 +81,7 @@ pub fn start(ctx: Context, hotkey: u8) -> Receiver<u32> {
                 let hwnd = CreateWindowExW(
                     WS_EX_TOOLWINDOW,
                     CLASS,
-                    w!("NOVA 9"),
+                    w!("NOVA 10"),
                     WS_POPUP,
                     0,
                     0,
@@ -233,6 +233,8 @@ fn popup(hwnd: HWND, point: POINT) {
             (6, "Микшер"),
             (10, "Показать панель виджетов"),
             (7, "Настройки"),
+            (11, "Workshop · Моды"),
+            (12, "Отключить моды и вернуть интерфейс"),
             (0, ""),
             (5, "Выйти из NOVA"),
         ] {

@@ -204,7 +204,7 @@ impl Surface {
         let Some(list) = msg["rects"].as_array() else {
             return;
         };
-        if list.is_empty() || list.len() > 32 {
+        if list.len() > 32 {
             return;
         }
         let scale = msg["scale"].as_f64().unwrap_or(1.).clamp(0.25, 8.);
@@ -218,7 +218,7 @@ impl Surface {
             if union.is_null() {
                 return;
             }
-            let mut ok = false;
+            let mut ok = list.is_empty(); // A plugin-owned shell can supply all visible windows.
             for r in list {
                 let Some(values) = r.as_array() else { continue };
                 if values.len() != 5 {

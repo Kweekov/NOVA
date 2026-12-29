@@ -194,7 +194,7 @@ fn local() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
 }
 fn file() -> PathBuf {
-    local().join("NOVA").join("rust-v7.json")
+    crate::native::folder().join("rust-v7.json")
 }
 impl Prefs {
     pub fn read() -> Self {

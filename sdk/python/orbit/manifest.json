@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "id": "orbit",
+  "title": "Орбита",
+  "version": "1.0.0",
+  "author": "NOVA",
+  "description": "Отдельное окно часов с круговой шкалой трека. Перетащи за фон. Нажми на кнопку в центре для паузы. Нужен Python 3.10+ с Tk.",
+  "kind": "service",
+  "entry": "main.py",
+  "files": ["main.py"]
+}

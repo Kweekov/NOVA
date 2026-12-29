@@ -1,6 +1,6 @@
 # NOVA Mod SDK
 
-[Скачать SDK](https://github.com/Kweekov/NOVA/releases/latest/download/NOVA-Mod-SDK.zip) · [Установить NOVA](https://github.com/Kweekov/NOVA/releases/latest/download/NOVA-9-Setup-x64.exe) · [Справочник API 1](../../widgets/FORMAT.md) · [Примеры](../../widgets/examples/)
+[Скачать SDK](https://github.com/Kweekov/NOVA/releases/latest/download/NOVA-Mod-SDK.zip) · [Установить NOVA](https://github.com/Kweekov/NOVA/releases/latest/download/NOVA-10-Setup-x64.exe) · [Справочник API 1](../../widgets/FORMAT.md) · [Примеры](../../widgets/examples/)
 
 Виджет NOVA — один файл `*.nova.lua`. Ты пишешь логику на Lua 5.4 и выбираешь компоненты. NOVA рисует карточку в текущей теме, обрабатывает нажатия и сохраняет значения между запусками. Чтобы поделиться виджетом, передай этот файл другому пользователю NOVA 9.2 или новее.
 

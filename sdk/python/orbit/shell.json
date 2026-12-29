@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "id": "orbit-shell",
+  "title": "Orbit Shell",
+  "version": "1.0.0",
+  "author": "NOVA",
+  "description": "Заменяет интерфейс NOVA отдельным компактным окном с часами, музыкой и быстрым доступом к микшеру. Нужен Python 3.10+ с Tk.",
+  "kind": "shell",
+  "entry": "main.py",
+  "files": ["main.py"]
+}

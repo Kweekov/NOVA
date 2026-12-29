@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "id": "bookmark",
+  "title": "Метка трека",
+  "version": "1.0.0",
+  "author": "NOVA",
+  "description": "Запомни момент в текущем треке и вернись к нему одним нажатием. Нужен Python 3.10 или новее.",
+  "kind": "widget",
+  "entry": "main.py",
+  "files": ["main.py"]
+}

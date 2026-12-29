@@ -16,12 +16,16 @@ mod island;
 mod library;
 mod media;
 mod metrics;
+mod mod_package;
+mod mod_ui;
+mod mods;
 mod native;
 mod pilot;
 mod prefs;
 mod sound;
 mod startup;
 mod storage;
+mod test_profile;
 mod tray;
 mod ui;
 mod update;
@@ -69,6 +73,9 @@ fn main() {
     let demo = arg("--gpu-demo");
     let mut preview = check || demo || arg("--preview");
     if !preview {
+        if test_profile::enabled() && test_profile::old_running() {
+            return;
+        }
         if tray::existing() {
             return;
         }
@@ -89,6 +96,9 @@ fn main() {
     }
     let desktop = !check && !arg("--classic");
     let hidden = arg("--startup") && !preview;
+    if !preview && test_profile::enabled() && !test_profile::seed() {
+        return;
+    }
     let mut p = if demo {
         Prefs::default()
     } else {
@@ -184,6 +194,8 @@ fn valid(pos: [f32; 2]) -> bool {
     }
 }
 struct Nova {
+    mods: mods::Manager,
+    mod_ui: mod_ui::UiState,
     host: Option<native::Host>,
     library_dirty: bool,
     desktop: bool,
@@ -287,6 +299,15 @@ impl Nova {
         };
         let now = Instant::now();
         Self {
+            mods: mods::Manager::new(
+                if preview {
+                    std::env::temp_dir().join(format!("nova-demo-{}", std::process::id()))
+                } else {
+                    native::folder().join("Workshop")
+                },
+                preview || std::env::args().any(|s| s == "--safe-mode" || s == "--classic"),
+            ),
+            mod_ui: mod_ui::UiState::new(!preview && std::env::args().any(|s| s == "--workshop")),
             host: None,
             updates: Default::default(),
             reveal: false,
@@ -500,6 +521,14 @@ impl Nova {
                     self.display(c, true)
                 }
                 9 => self.display(c, true),
+                11 => {
+                    self.mod_ui.pending = Some("workshop");
+                    self.display(c, true)
+                }
+                12 => {
+                    self.restore_mods();
+                    self.display(c, true)
+                }
                 10 => {
                     if let Some(host) = self.host.as_mut() {
                         host.reveal_toolbar = true;
@@ -529,8 +558,9 @@ impl Nova {
         if !self.hidden {
             self.remember(c)
         }
+        self.tick_mods(c);
         let local = self.host.as_ref().filter(|h| h.local.is_some());
-        let show = self.game.is_none() || !self.p.hide_in_games;
+        let show = (self.game.is_none() || !self.p.hide_in_games) && !self.mod_ui.has("shell");
         if self.p.island
             && !self.check
             && !self.preview
@@ -553,6 +583,8 @@ impl Nova {
                     self.cover.as_ref()
                 },
                 show,
+                self.mod_ui.views.get("island"),
+                &mut self.mods,
             )
         {
             self.display(c, true)
@@ -678,7 +710,10 @@ impl Nova {
         if !self.host.as_ref().is_some_and(|h| h.demo) {
             self.tick(c);
         }
-        if !self.preview && self.updates.tick(self.p.updates && !self.check) {
+        if !test_profile::enabled()
+            && !self.preview
+            && self.updates.tick(self.p.updates && !self.check)
+        {
             self.note(self.updates.label.clone());
         }
         if let Some(mut host) = self.host.take() {

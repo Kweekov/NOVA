@@ -5,7 +5,7 @@ use super::*;
 use native::Deck;
 use serde_json::json;
 
-const SCENES: [(&str, &str); 12] = [
+const SCENES: [(&str, &str); 16] = [
     ("overview", ""),
     ("hidden", ""),
     ("music", "queue"),
@@ -18,6 +18,10 @@ const SCENES: [(&str, &str); 12] = [
     ("widget-kit", ""),
     ("widget-library", "kit"),
     ("widget-preview", "kit-detail"),
+    ("workshop", "workshop"),
+    ("workshop-detail", "workshop-detail"),
+    ("pulse", ""),
+    ("atelier", ""),
 ];
 
 pub fn setup(n: &mut Nova, d: &mut Deck) {
@@ -234,6 +238,23 @@ fn scene(n: &mut Nova, d: &mut Deck) {
         .expect("fixed demo layout");
         d.panel_pos = Some([1024., 162.]);
         d.open(page);
+    }
+    if name == "pulse" {
+        n.mod_ui
+            .example("player", include_str!("../../qa/fixtures/pulse.json"));
+        n.mod_ui
+            .example("ext:series", include_str!("../../qa/fixtures/series.json"));
+        d.layout=serde_json::from_value(json!({"poses":{"player":{"x":270,"y":148,"w":386,"h":580},"game":{"x":674,"y":148,"w":370,"h":176},"kit0":{"x":674,"y":342,"w":370,"h":190},"system":{"x":674,"y":550,"w":370,"h":178}},"widgets":{"kit0":"ext:series"},"hidden":["launch","profiles"]})).unwrap();
+    }
+    if name == "atelier" {
+        n.mod_ui.views.clear();
+        n.mod_ui
+            .example("shell", include_str!("../../qa/fixtures/atelier.json"));
+    }
+    if page.starts_with("workshop") {
+        if page == "workshop-detail" {
+            d.stack.push("workshop".into());
+        }
     }
     if name == "widget-kit" {
         d.toolbar = true;

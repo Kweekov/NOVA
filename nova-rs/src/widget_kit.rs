@@ -50,6 +50,7 @@ struct Runtime {
 #[derive(Default)]
 pub struct Kit {
     pub catalog: Vec<Arc<Mod>>,
+    pub external: Vec<Arc<Mod>>,
     pub errors: Vec<String>,
     pub selected: String,
     pub feedback: String,
@@ -171,7 +172,11 @@ impl Kit {
         kit
     }
     pub fn get(&self, id: &str) -> Option<Arc<Mod>> {
-        self.catalog.iter().find(|spec| spec.id == id).cloned()
+        self.catalog
+            .iter()
+            .chain(&self.external)
+            .find(|spec| spec.id == id)
+            .cloned()
     }
     pub fn fault(&self, id: &str) -> Option<&str> {
         self.live.get(id)?.fault.as_deref()

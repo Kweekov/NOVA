@@ -1,7 +1,8 @@
 #requires -Version 5.1
 # Package the public API, LuaLS metadata and examples only. Never copy a user profile.
 [CmdletBinding()]
-param([string]$OutFile = (Join-Path $PSScriptRoot '..\installer\build\NOVA-Mod-SDK.zip'))
+param([string]$OutFile)
+if (!$OutFile) { $OutFile = Join-Path $PSScriptRoot '..\installer\build\NOVA-Mod-SDK.zip' }
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem

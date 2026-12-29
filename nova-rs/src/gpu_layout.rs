@@ -734,7 +734,9 @@ impl Deck {
         self.joined = hm + ha > 0. && r.height() >= if mix && auto { 420. } else { 330. };
         let h = r.height() - if self.joined { hm + ha } else { 0. };
         let hero = at(r, 0., 0., r.width(), h);
-        gpu_player::player(&mut child(ui, hero, "music"), hero, n, self);
+        if !mod_ui::show(ui, hero, n, self, "player") {
+            gpu_player::player(&mut child(ui, hero, "music"), hero, n, self);
+        }
         if self.joined {
             for (key, y, ht) in [("mix", h, hm), ("auto", h + hm, ha)] {
                 if ht < 1. {
@@ -748,6 +750,9 @@ impl Deck {
                     section.top(),
                     Stroke::new(1f32, Color32::from_white_alpha(26)),
                 );
+                if mod_ui::show(sub, section, n, self, key) {
+                    continue;
+                }
                 if key == "mix" {
                     gpu_player::mixer(sub, section, n, self)
                 } else {
@@ -866,6 +871,14 @@ impl Deck {
             self.shortcut = None;
         }
         self.shortcuts(ui, n);
+        if n.mod_ui.has("shell") {
+            let card = mod_ui::shell(ui, bounds, n, self, rects);
+            if !self.page.is_empty() {
+                self.dialog(ui, n, bounds, &vec![("player", card)], rects)
+            }
+            return;
+        }
+        mod_ui::sync_widgets(n, self);
         self.edit = self.toolbar && !self.lock;
         let mut boxes = self.boxes();
         if self.gesture.is_some() {
@@ -934,12 +947,15 @@ impl Deck {
             }
             fill(tile, local, radius, self.plate);
             match k {
+                _ if k != "player" && mod_ui::show(tile, local, n, self, k) => (),
                 "player" => self.draw_player(tile, local.shrink(1.), n),
                 "mix" => gpu_player::mixer(tile, local, n, self),
                 "auto" => gpu_player::duck(tile, local, n, self),
                 _ => {
                     if let Some(spec) = self.addon(k) {
-                        widget_kit::draw(tile, local, Some(n), self, &spec);
+                        if !mod_ui::show(tile, local, n, self, &spec.id) {
+                            widget_kit::draw(tile, local, Some(n), self, &spec);
+                        }
                     } else {
                         gpu_tiles::tile(tile, local, n, self, k)
                     }
@@ -976,7 +992,15 @@ impl Deck {
             painter.rect_stroke(badge, 10, Stroke::new(1_f32, self.ac), StrokeKind::Inside);
             painter.galley(badge.min + vec2(11., 6.), label, INK);
         }
-        if self.toolbar {
+        if self.toolbar && n.mod_ui.has("dock") {
+            let r = Rect::from_center_size(
+                pos2(bounds.center().x, bounds.bottom() - 38.),
+                vec2(520f32.min(bounds.width() - 16.), 56.),
+            );
+            fill(ui, r, 16, self.base);
+            region(rects, r, 16);
+            mod_ui::show(ui, r, n, self, "dock");
+        } else if self.toolbar {
             self.dock(ui, n, bounds, rects)
         }
         if self.focus_panel && self.page.len() > 0 {
@@ -986,7 +1010,9 @@ impl Deck {
             self.dialog(ui, n, bounds, &boxes, rects)
         }
         if self.menu.is_some() {
-            self.context(ui, n, bounds, rects)
+            if !mod_ui::custom_menu(ui, n, self, bounds, rects) {
+                self.context(ui, n, bounds, rects)
+            }
         }
         if n.toast
             .as_ref()
@@ -1046,6 +1072,8 @@ fn header(key: &str) -> (&'static str, &'static str) {
         "settings" => ("Настройки NOVA", GEAR),
         "theme" => ("Оформление", "\u{e790}"),
         "manage" => ("Виджеты", "\u{e80a}"),
+        "workshop" => ("Workshop", "\u{e719}"),
+        "workshop-detail" => ("О моде", "\u{e719}"),
         "kit" => ("Моды", "\u{e80a}"),
         "kit-detail" => ("Настройки мода", GEAR),
         "site" => ("Добавить сайт", "\u{e774}"),
@@ -1325,6 +1353,7 @@ impl Deck {
             return;
         }
         for (k, t, g) in [
+            ("workshop", "Workshop", "\u{e719}"),
             ("mini", "Свернуть в островок", "\u{e73f}"),
             ("monitor", "Перенести на другой монитор", "\u{e7f4}"),
             ("hide", "Скрыть NOVA", "\u{e70d}"),
@@ -1502,6 +1531,7 @@ impl Deck {
         let (pos, k) = self.menu.clone().unwrap();
         let addon = self.addon(&k);
         let specific = match k.as_str() {
+            _ if addon.as_ref().is_some_and(|w| w.id.starts_with("ext:")) => "workshop",
             _ if addon.is_some() => "kit-detail",
             "player" => "queue",
             "auto" => "duck",
@@ -1547,6 +1577,7 @@ impl Deck {
                 "\u{e80a}",
             ),
             ("manage", "Виджеты", "\u{e8a9}"),
+            ("workshop", "Workshop", "\u{e719}"),
             ("settings", "Настройки", GEAR),
             ("more", "Другие действия", MORE),
         ]);

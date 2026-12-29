@@ -6,6 +6,8 @@ use serde_json::json;
 use std::collections::HashSet;
 #[path = "widget_panels.rs"]
 mod widget_panels;
+#[path = "workshop.rs"]
+pub(crate) mod workshop;
 
 // name, accent, ink, plate, glow, in sRGB
 pub const PALETTES: [(&str, u32, u32, u32, u32); 12] = [
@@ -305,6 +307,11 @@ pub fn panel(ui: &mut Ui, n: &mut Nova, d: &mut Deck) {
     }
     match d.page.as_str() {
         "kit" | "kit-detail" => widget_panels::show(ui, n, d, first),
+        "workshop" | "workshop-detail" => workshop::show(ui, n, d),
+        "settings" if n.mod_ui.has("settings") => {
+            let r = row(ui, 352.);
+            mod_ui::show(ui, r, n, d, "settings");
+        }
         "settings" => settings(ui, n, d),
         "launch" => launch(ui, n, d, first),
         "site" => site(ui, n, d, first),
@@ -1720,8 +1727,31 @@ fn palette(ui: &mut Ui, n: &mut Nova, d: &mut Deck) {
     info(ui, "Только для текущего трека до закрытия NOVA.");
 }
 fn manage(ui: &mut Ui, d: &mut Deck) {
-    if primary(ui, d, "Моды", "\u{e80a}") {
+    if primary(ui, d, "Workshop", "\u{e719}") {
+        d.open("workshop");
+    }
+    if button(ui, "Моды на Lua", "\u{e80a}") {
         d.open("kit");
+    }
+    for m in d.kit.external.clone() {
+        let active = d.widget_slot(&m.id).is_some();
+        if button(
+            ui,
+            &format!(
+                "{} · {}",
+                m.title,
+                if active {
+                    "Убрать со стола"
+                } else {
+                    "На рабочий стол"
+                }
+            ),
+            if active { X } else { ADD },
+        ) {
+            if let Err(e) = d.toggle_widget(&m.id) {
+                d.kit.feedback = e;
+            }
+        }
     }
     info(ui, "Тяни за фон виджета, меняй размер за край.");
     if d.lock && button(ui, "Разблокировать расположение", "\u{e785}") {

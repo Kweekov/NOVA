@@ -1,4 +1,8 @@
 nova-rs/target/
+sdk/rust/target/
+sdk/Workshop/
+sdk/dist/
+sdk/optional/
 installer/build/
 *.log
 *.dpapi

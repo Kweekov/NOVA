@@ -36,6 +36,24 @@ jobs:
         working-directory: nova-rs
         run: cargo build --release --locked
 
+      - name: Test Workshop and native mod host
+        working-directory: nova-rs
+        run: |
+          cargo test --release --locked mod
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --release --locked workshop
+
+      - name: Test Workshop SDK
+        working-directory: sdk
+        run: |
+          Push-Location rust
+          cargo test --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          python -B test_sdk.py --native rust/target/release/nova-examples.exe
+
       - name: Run widget tests
         working-directory: nova-rs
         run: cargo test --release --locked widget
@@ -49,5 +67,5 @@ jobs:
       - name: Test the packaged SDK
         run: |
           .\tools\package-sdk.ps1
-          Expand-Archive -LiteralPath .\installer\build\NOVA-Mod-SDK.zip -DestinationPath .\sdk
-          pwsh -NoProfile -File .\sdk\check-widgets.ps1 -Exe nova-rs/target/release/nova.exe
+          Expand-Archive -LiteralPath .\installer\build\NOVA-Mod-SDK.zip -DestinationPath .\lua-sdk
+          pwsh -NoProfile -File .\lua-sdk\check-widgets.ps1 -Exe nova-rs/target/release/nova.exe

@@ -1,0 +1,1 @@
+{"accent":"#FFD294","rows":[{"text":"0 из 10","type":"heading"},{"label":"Серия побед","type":"progress","value":0},{"items":[{"key":"minus","label":"−1"},{"key":"reset","label":"Сброс"},{"key":"plus","label":"+1"}],"type":"buttons"}],"title":"Десятка","type":"view"}

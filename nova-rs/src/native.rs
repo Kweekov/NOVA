@@ -385,7 +385,13 @@ pub struct Deck {
     pub player: gpu_local::Player,
 }
 pub(crate) fn folder() -> PathBuf {
-    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("NOVA")
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join(
+        if test_profile::enabled() {
+            "NOVA-10-Test"
+        } else {
+            "NOVA"
+        },
+    )
 }
 fn config() -> PathBuf {
     folder().join("desktop-v9.json")
@@ -583,7 +589,7 @@ impl Host {
             storage::read::<Deck>(&config()).unwrap_or_else(|| gpu_layout::migrate(&folder()))
         };
         d.kit = widget_kit::Kit::builtins();
-        if !demo {
+        if !demo && !std::env::args().any(|s| s == "--safe-mode") {
             d.kit.reload(&widget_kit::dir());
         }
         d.player.context = Some(c);
@@ -665,6 +671,12 @@ impl Host {
             });
             n.page = Home;
         }
+        if let Some(page) = n.mod_ui.pending.take() {
+            d.close();
+            if !page.is_empty() {
+                d.open(page);
+            }
+        }
         if let Some(local) = &self.local {
             n.m = local.clone();
         }
@@ -739,7 +751,11 @@ impl Host {
             ));
         }
         let scale = c.pixels_per_point();
-        if !d.toolbar && d.page.is_empty() && d.menu.is_none() && n.toast.is_none() {
+        if (!d.toolbar || n.mod_ui.has("shell"))
+            && d.page.is_empty()
+            && d.menu.is_none()
+            && n.toast.is_none()
+        {
             let (w, h) = rects.iter().fold((8_f32, 8_f32), |(w, h), r: &[f32; 5]| {
                 (w.max(r[2]), h.max(r[3]))
             });
@@ -748,7 +764,11 @@ impl Host {
         } else {
             self.surface.trim(i32::MAX, i32::MAX)
         }
-        let grid = if d.toolbar && d.grid { d.step } else { 0 };
+        let grid = if !n.mod_ui.has("shell") && d.toolbar && d.grid {
+            d.step
+        } else {
+            0
+        };
         let shape = json!({"scale":scale,"grid":grid,"rects":rects});
         if self.shape != shape {
             self.surface.shape(&shape);

@@ -1,13 +1,13 @@
-﻿#define AppVersion "9.2.0"
+﻿#define AppVersion "10.0.0"
 #define InstanceNames "Local\Nova.Workstation.1,Local\NOVA.7.Instance"
 [Setup]
 AppMutex={#InstanceNames}
 AppId={{DBEFF09F-4FBC-4D7B-B9DD-24F86D800D92}
 AppName=NOVA
 AppVersion={#AppVersion}
-AppVerName=NOVA 9
+AppVerName=NOVA 10
 VersionInfoCompany=NOVA
-VersionInfoDescription=NOVA 9 · Установка
+VersionInfoDescription=NOVA 10 · Установка
 VersionInfoProductName=NOVA
 VersionInfoVersion={#AppVersion}.0
 AppPublisher=NOVA
@@ -22,14 +22,14 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 SetupIconFile=..\nova-rs\assets\nova.ico
-UninstallDisplayName=NOVA 9
+UninstallDisplayName=NOVA 10
 UninstallDisplayIcon={app}\NOVA.exe
 WizardStyle=modern dark
 WizardImageFile=sidebar.bmp
 WizardSmallImageFile=mark.bmp
 WizardImageStretch=yes
 OutputDir=build
-OutputBaseFilename=NOVA-9-Setup-x64
+OutputBaseFilename=NOVA-10-Setup-x64
 Compression=lzma2/normal
 SolidCompression=yes
 CloseApplications=no
@@ -40,13 +40,13 @@ UsePreviousTasks=no
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
-ru.WelcomeLabel1=Установка NOVA 9
+ru.WelcomeLabel1=Установка NOVA 10
 ru.WelcomeLabel2=Настраивай звук для каждой игры, управляй музыкой и переключай приложения прямо из панели NOVA.%n%nУстановка только для текущего пользователя. Автозапуск можно изменить в настройках NOVA.
-ru.FinishedHeadingLabel=NOVA 9 установлена
+ru.FinishedHeadingLabel=NOVA 10 установлена
 ru.FinishedLabel=Открой NOVA из меню «Пуск». Если приложение уже работает, нажми на его значок рядом с часами.
 ru.SelectTasksLabel2=Выбери дополнительные параметры установки.
 
-ru.SetupAppRunningError=NOVA уже запущена.%n%nВ меню значка NOVA рядом с часами выбери «Выход», затем нажми «OK», чтобы продолжить установку.
+ru.SetupAppRunningError=NOVA уже запущена.%n%nВ меню значка NOVA рядом с часами выбери «Выйти из NOVA», затем нажми «OK», чтобы продолжить установку.
 
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; Check: HadDesktop
@@ -69,6 +69,11 @@ Type: files; Name: "{userstartup}\NOVA (автозапуск).lnk"; Check: OwnSt
 [Files]
 Source: "..\nova-rs\target\release\nova.exe"; DestDir: "{app}"; DestName: "NOVA.exe"; Flags: ignoreversion
 Source: "payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+
+Source: "..\sdk\Workshop\pulse.novamod"; DestDir: "{app}\Workshop"; Flags: ignoreversion
+Source: "..\sdk\Workshop\atelier.novamod"; DestDir: "{app}\Workshop"; Flags: ignoreversion
+Source: "..\sdk\Workshop\series.novamod"; DestDir: "{app}\Workshop"; Flags: ignoreversion
+Source: "..\sdk\Workshop\recap.novamod"; DestDir: "{app}\Workshop"; Flags: ignoreversion
 
 [Icons]
 Name: "{userstartup}\NOVA (автозапуск)"; Filename: "{app}\NOVA.exe"; WorkingDir: "{app}"; Parameters: "--startup"; Tasks: startup; Comment: "Запуск NOVA в области уведомлений"; Flags: uninsneveruninstall
@@ -143,6 +148,6 @@ end;
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if (CurPageID = wpFinished) and not CanStartNova() then
-    WizardForm.FinishedLabel.Caption := 'NOVA уже работает. Чтобы перейти на установленную версию, выбери «Выход» в меню значка NOVA в трее, затем открой NOVA из меню «Пуск».';
+    WizardForm.FinishedLabel.Caption := 'NOVA уже работает. Чтобы перейти на установленную версию, выбери «Выйти из NOVA» в меню значка NOVA в трее, затем открой NOVA из меню «Пуск».';
 end;
 

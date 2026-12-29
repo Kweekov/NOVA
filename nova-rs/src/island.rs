@@ -440,6 +440,8 @@ pub fn show(
     vol: f32,
     cover: Option<&TextureHandle>,
     visible: bool,
+    replacement: Option<&crate::mod_ui::View>,
+    manager: &mut crate::mods::Manager,
 ) -> bool {
     let id = ViewportId::from_hash_of("nova.island");
     let key = Id::new("nova.island.state");
@@ -558,6 +560,11 @@ pub fn show(
                 } else {
                     play_x - 17.
                 };
+                let drag_end = if replacement.is_some() {
+                    rect.left() + 24.
+                } else {
+                    drag_end
+                };
                 let handle = ui.interact(
                     Rect::from_min_max(rect.min, pos2(drag_end, rect.bottom())),
                     ui.id().with("drag"),
@@ -612,6 +619,16 @@ pub fn show(
                     a.set_volume("", next);
                     state.volume = Some((Instant::now(), next));
                     child.request_repaint_after(Duration::from_secs(1));
+                }
+                if let Some(view) = replacement {
+                    crate::mod_ui::strip(
+                        ui,
+                        Rect::from_min_max(rect.min + vec2(23., 2.), rect.max - vec2(12., 2.)),
+                        view,
+                        manager,
+                        m.playing,
+                    );
+                    return;
                 }
                 let volume = state
                     .volume
