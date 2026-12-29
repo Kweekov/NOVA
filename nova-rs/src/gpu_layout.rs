@@ -34,6 +34,8 @@ impl Pose {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
 pub struct Layout {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    widgets: BTreeMap<String, String>,
     poses: BTreeMap<String, Pose>,
     apart: Vec<String>,
     hidden: Vec<String>,
@@ -211,6 +213,44 @@ impl Deck {
     pub fn shown(&self, k: &str) -> bool {
         !self.board().hidden.iter().any(|x| x == k)
     }
+    pub fn widget_slot(&self, id: &str) -> Option<&'static str> {
+        widget_kit::SLOTS
+            .into_iter()
+            .find(|k| self.board().widgets.get(*k).is_some_and(|v| v == id))
+    }
+    pub fn missing_widgets(&self) -> Vec<String> {
+        self.board()
+            .widgets
+            .values()
+            .filter(|v| self.kit.get(v).is_none())
+            .cloned()
+            .collect()
+    }
+    pub fn toggle_widget(&mut self, id: &str) -> Result<(), String> {
+        let old = self.board().clone();
+        if let Some(slot) = self.widget_slot(id) {
+            let l = self.board_mut();
+            l.widgets.remove(slot);
+            l.poses.remove(slot);
+            l.restore.remove(slot);
+        } else {
+            if self.kit.get(id).is_none() {
+                return Err("Нет такого виджета".into());
+            }
+            let slot = widget_kit::SLOTS
+                .into_iter()
+                .find(|k| !self.board().widgets.contains_key(*k))
+                .ok_or("На столе уже восемь своих виджетов. Сначала убери один.")?;
+            self.board_mut().widgets.insert(slot.into(), id.to_owned());
+            self.focus = slot.into();
+            self.kit.reveal = Some(slot.into());
+        }
+        self.commit(old);
+        Ok(())
+    }
+    fn addon(&self, k: &str) -> Option<std::sync::Arc<widget_kit::Mod>> {
+        self.kit.get(self.board().widgets.get(k)?)
+    }
     pub fn separate(&self, k: &str) -> bool {
         self.board().apart.iter().any(|x| x == k)
     }
@@ -259,11 +299,19 @@ impl Deck {
         match what {
             "squares" | "spread" => {
                 if (what == "squares" && l.squares) || (what == "spread" && l.spread) {
-                    *l = l.previous.take().map(|b| *b).unwrap_or_default()
+                    *l = l.previous.take().map(|b| *b).unwrap_or_default();
+                    for slot in widget_kit::SLOTS {
+                        if l.widgets.get(slot) != old.widgets.get(slot) {
+                            l.poses.remove(slot);
+                            l.restore.remove(slot);
+                        }
+                    }
+                    l.widgets = old.widgets.clone();
                 } else {
                     let mut save = old.clone();
                     save.previous = None;
                     *l = Layout {
+                        widgets: old.widgets.clone(),
                         squares: what == "squares",
                         spread: what == "spread",
                         apart: vec!["mix".into(), "auto".into()],
@@ -288,7 +336,12 @@ impl Deck {
                     };
                 }
             }
-            "reset" => *l = Layout::default(),
+            "reset" => {
+                *l = Layout {
+                    widgets: old.widgets.clone(),
+                    ..Layout::default()
+                }
+            }
             "align" => {
                 for p in l.poses.values_mut() {
                     p.bypass = None
@@ -322,6 +375,11 @@ impl Deck {
             let keys = KEYS
                 .into_iter()
                 .filter(|k| self.shown(k) && (!matches!(*k, "mix" | "auto") || self.separate(k)))
+                .chain(
+                    widget_kit::SLOTS
+                        .into_iter()
+                        .filter(|k| self.addon(k).is_some()),
+                )
                 .collect::<Vec<_>>();
             let cols = (((sz.x + gap) / (min + gap)) as usize)
                 .max(1)
@@ -429,6 +487,16 @@ impl Deck {
     }
     fn boxes(&self) -> Boxes {
         let mut default = self.defaults();
+        if !self.board().squares {
+            for slot in widget_kit::SLOTS {
+                if let Some(w) = self.addon(slot) {
+                    default.push((
+                        slot,
+                        Rect::from_min_size(pos2(8., 8.), vec2(w.width as f32, w.height as f32)),
+                    ));
+                }
+            }
+        }
         default.sort_by_key(|(k, _)| !self.board().poses.contains_key(*k));
         let mut others = vec![];
         let u = self.unit();
@@ -806,9 +874,27 @@ impl Deck {
         }
         let scroll = boxes.iter().map(|(_, r)| r.bottom()).fold(0., f32::max) - self.screen.y;
         if self.page.is_empty() && self.menu.is_none() {
-            self.offset =
-                (self.offset - ui.input(|i| i.smooth_scroll_delta.y)).clamp(0., scroll.max(0.));
-            if let Some((_k, r)) = boxes.iter().find(|(k, _)| *k == self.focus) {
+            let inside_scroll = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| {
+                boxes.iter().any(|(key, r)| {
+                    let local = r.translate(vec2(0., -self.offset));
+                    local.contains(p)
+                        && self.addon(key).is_some_and(|w| self.kit.scrolls(&w, local))
+                })
+            });
+            let wheel = if inside_scroll {
+                0.
+            } else {
+                ui.input(|i| i.smooth_scroll_delta.y)
+            };
+            self.offset = (self.offset - wheel).clamp(0., scroll.max(0.));
+            if let Some(slot) = self.kit.reveal.take()
+                && let Some((_, r)) = boxes.iter().find(|(k, _)| *k == slot)
+            {
+                self.offset = self
+                    .offset
+                    .clamp((r.bottom() - self.screen.y).max(0.).min(r.top()), r.top())
+                    .min(scroll.max(0.));
+            } else if let Some((_k, r)) = boxes.iter().find(|(k, _)| *k == self.focus) {
                 if self.focus_panel && scroll > 0. {
                     self.offset = r.top().clamp(0., scroll);
                 }
@@ -851,7 +937,13 @@ impl Deck {
                 "player" => self.draw_player(tile, local.shrink(1.), n),
                 "mix" => gpu_player::mixer(tile, local, n, self),
                 "auto" => gpu_player::duck(tile, local, n, self),
-                _ => gpu_tiles::tile(tile, local, n, self, k),
+                _ => {
+                    if let Some(spec) = self.addon(k) {
+                        widget_kit::draw(tile, local, Some(n), self, &spec);
+                    } else {
+                        gpu_tiles::tile(tile, local, n, self, k)
+                    }
+                }
             }
             stroke(
                 tile,
@@ -930,7 +1022,7 @@ impl Deck {
                     && layer.id != Id::new("nova-menu")
                 {
                     if let Some(r) = m.area_rect(layer.id) {
-                        if bounds.contains_rect(r) && rects.len() < 16 {
+                        if bounds.contains_rect(r) && rects.len() < 32 {
                             region(rects, r, 6)
                         }
                     }
@@ -954,6 +1046,8 @@ fn header(key: &str) -> (&'static str, &'static str) {
         "settings" => ("Настройки NOVA", GEAR),
         "theme" => ("Оформление", "\u{e790}"),
         "manage" => ("Виджеты", "\u{e80a}"),
+        "kit" => ("Моды", "\u{e80a}"),
+        "kit-detail" => ("Настройки мода", GEAR),
         "site" => ("Добавить сайт", "\u{e774}"),
         "help" => ("Как пользоваться NOVA", "\u{e897}"),
         "step" => ("Шаг сетки", "\u{e80a}"),
@@ -1406,7 +1500,9 @@ impl Deck {
     }
     fn context(&mut self, ui: &Ui, n: &mut Nova, bounds: Rect, regions: &mut Vec<[f32; 5]>) {
         let (pos, k) = self.menu.clone().unwrap();
+        let addon = self.addon(&k);
         let specific = match k.as_str() {
+            _ if addon.is_some() => "kit-detail",
             "player" => "queue",
             "auto" => "duck",
             "mix" => "audio",
@@ -1431,6 +1527,9 @@ impl Deck {
         }
         let (title, g) = header(specific);
         items.push((specific, title, g));
+        if addon.is_some() {
+            items.push(("kit-remove", "Убрать со стола", X));
+        }
         if k == "player" {
             items.push(("mini", "В островок", "\u{e73f}"))
         }
@@ -1472,6 +1571,16 @@ impl Deck {
                     }
                     self.menu = None;
                     match key {
+                        "kit-detail" | "kit-remove" => {
+                            if let Some(w) = &addon {
+                                self.kit.selected = w.id.clone();
+                                if key == "kit-detail" {
+                                    self.open(key)
+                                } else {
+                                    let _ = self.toggle_widget(&w.id);
+                                }
+                            }
+                        }
                         "toggle" => self.toolbar = !self.toolbar,
                         "arrange" => {
                             self.toolbar = true;
@@ -1525,6 +1634,68 @@ mod tests {
             assert!(r.width() >= 128. && r.height() >= 128.);
             for (_, b) in &boxes[..i] {
                 assert!(clear(*r, &[*b]), "{k} intersects {b:?}");
+            }
+        }
+    }
+    #[test]
+    fn widget_slots_preserve_positions_across_layouts_and_restart() {
+        let mut d = desktop();
+        d.kit = widget_kit::Kit::builtins();
+        d.snap = true;
+        d.step = 8;
+        let initial = d.boxes();
+        d.toggle_widget("nova-match").unwrap();
+        let list = d.boxes();
+        assert_eq!(&list[..initial.len()], initial.as_slice());
+        let key = d.widget_slot("nova-match").unwrap();
+        d.position(
+            key,
+            Rect::from_min_size(pos2(8., 8.), vec2(304., 256.)),
+            &list,
+            false,
+        );
+        let before = d.boxes();
+        assert!(d.board().poses.contains_key(key));
+        d.layout_action("squares", "");
+        d.toggle_widget("nova-local-time").unwrap();
+        d.layout_action("squares", "");
+        assert_eq!(
+            d.boxes().iter().find(|(k, _)| *k == key),
+            before.iter().find(|(k, _)| *k == key)
+        );
+        d.layout_action("spread", "");
+        d.toggle_widget("nova-match").unwrap();
+        d.toggle_widget("nova-practice").unwrap();
+        d.layout_action("spread", "");
+        assert!(d.widget_slot("nova-match").is_none());
+        assert!(!d.board().poses.contains_key(key));
+        d.widget_values
+            .entry("nova-practice".into())
+            .or_default()
+            .insert("rounds".into(), 7);
+        let data = serde_json::to_string(&d).unwrap();
+        assert!(!data.contains("on_tick"));
+        let mut restored: Deck = serde_json::from_str(&data).unwrap();
+        restored.kit = widget_kit::Kit::builtins();
+        restored.screen = d.screen;
+        assert_eq!(restored.boxes(), d.boxes());
+        assert_eq!(restored.widget_values["nova-practice"]["rounds"], 7);
+        for id in ["nova-performance", "nova-now-playing", "nova-match"] {
+            restored.toggle_widget(id).unwrap();
+        }
+        for width in [360., 820., 1440., 1920.] {
+            restored.screen = vec2(width, 800.);
+            for step in [8, 24, 64] {
+                restored.step = step;
+                for mode in ["reset", "squares", "spread"] {
+                    restored.layout_action(mode, "");
+                    let boxes = restored.boxes();
+                    verify(&boxes, width);
+                    assert_eq!(
+                        boxes.iter().filter(|(k, _)| k.starts_with("kit")).count(),
+                        5
+                    );
+                }
             }
         }
     }

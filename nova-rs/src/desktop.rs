@@ -204,7 +204,7 @@ impl Surface {
         let Some(list) = msg["rects"].as_array() else {
             return;
         };
-        if list.is_empty() || list.len() > 16 {
+        if list.is_empty() || list.len() > 32 {
             return;
         }
         let scale = msg["scale"].as_f64().unwrap_or(1.).clamp(0.25, 8.);

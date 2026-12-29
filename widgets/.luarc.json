@@ -1,0 +1,18 @@
+{
+  "runtime.version": "Lua 5.4",
+  "runtime.builtin": {
+    "basic": "disable",
+    "coroutine": "disable",
+    "debug": "disable",
+    "io": "disable",
+    "math": "disable",
+    "os": "disable",
+    "package": "disable",
+    "string": "disable",
+    "table": "disable",
+    "utf8": "disable"
+  },
+  "workspace.library": ["./library"],
+  "workspace.checkThirdParty": "Disable",
+  "completion.autoRequire": false
+}

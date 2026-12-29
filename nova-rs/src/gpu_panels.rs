@@ -4,6 +4,8 @@ use super::*;
 use crate::{gpu_player::fader, gpu_tiles, native::Deck};
 use serde_json::json;
 use std::collections::HashSet;
+#[path = "widget_panels.rs"]
+mod widget_panels;
 
 // name, accent, ink, plate, glow, in sRGB
 pub const PALETTES: [(&str, u32, u32, u32, u32); 12] = [
@@ -302,6 +304,7 @@ pub fn panel(ui: &mut Ui, n: &mut Nova, d: &mut Deck) {
         d.forms.page.clone_from(&d.page);
     }
     match d.page.as_str() {
+        "kit" | "kit-detail" => widget_panels::show(ui, n, d, first),
         "settings" => settings(ui, n, d),
         "launch" => launch(ui, n, d, first),
         "site" => site(ui, n, d, first),
@@ -1717,6 +1720,9 @@ fn palette(ui: &mut Ui, n: &mut Nova, d: &mut Deck) {
     info(ui, "Только для текущего трека до закрытия NOVA.");
 }
 fn manage(ui: &mut Ui, d: &mut Deck) {
+    if primary(ui, d, "Моды", "\u{e80a}") {
+        d.open("kit");
+    }
     info(ui, "Тяни за фон виджета, меняй размер за край.");
     if d.lock && button(ui, "Разблокировать расположение", "\u{e785}") {
         d.lock = false;

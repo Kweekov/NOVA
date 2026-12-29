@@ -273,7 +273,7 @@ fn open_site(url: &str) -> bool {
     }
     open_target(url)
 }
-fn open_target(url: &str) -> bool {
+pub(crate) fn open_target(url: &str) -> bool {
     use windows_sys::{Win32::UI::Shell::ShellExecuteW, core::w};
     let url: Vec<_> = url.encode_utf16().chain([0]).collect();
     unsafe {
@@ -318,6 +318,10 @@ pub struct Deck {
     pub fold: bool,
     pub layout: BoardLayout,
     pub narrow: BoardLayout,
+    #[serde(skip)]
+    pub kit: widget_kit::Kit,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub widget_values: std::collections::BTreeMap<String, std::collections::BTreeMap<String, i32>>,
     pub panel_pos: Option<[f32; 2]>,
     #[serde(skip)]
     pub forms: gpu_panels::Forms,
@@ -380,7 +384,7 @@ pub struct Deck {
     #[serde(skip)]
     pub player: gpu_local::Player,
 }
-fn folder() -> PathBuf {
+pub(crate) fn folder() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("NOVA")
 }
 fn config() -> PathBuf {
@@ -578,6 +582,10 @@ impl Host {
         } else {
             storage::read::<Deck>(&config()).unwrap_or_else(|| gpu_layout::migrate(&folder()))
         };
+        d.kit = widget_kit::Kit::builtins();
+        if !demo {
+            d.kit.reload(&widget_kit::dir());
+        }
         d.player.context = Some(c);
         let (tx, rx) = mpsc::channel();
         Ok(Self {

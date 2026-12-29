@@ -1,5 +1,5 @@
 nova-rs/target/
-setup8/build/
+installer/build/
 *.log
 *.dpapi
 *.pem

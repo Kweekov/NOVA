@@ -1,10 +1,12 @@
+[← NOVA](../../README.md) · [Архитектура](../../docs/ARCHITECTURE.md) · [Замеры приложения](../../qa/README.md)
+
 # Сравнение WGL и Direct2D
 
 Тест сравнивает память процессов при отрисовке одной сцены в текстуру на GPU. Окно для инициализации WGL остаётся скрытым, оба варианта обходятся без вывода кадра на экран. Данные о времени кадра и скорости презентации тест не собирает.
 
 ## Запуск
 
-Потребуются Windows 11 x64, PowerShell 7, Visual Studio 2022 Build Tools с C++ x64 и Windows SDK, аппаратные драйверы OpenGL 3.3+ и Direct3D 11. Выполни в каталоге теста
+Потребуются Windows 11 x64, PowerShell 7, Visual Studio 2022 Build Tools с C++ x64 и Windows SDK, аппаратные драйверы OpenGL 3.3+ и Direct3D 11. Команды выполняются в каталоге `tools/render-bench`. Запуск заменит содержимое `samples.csv` и `summary-mib.csv`. Для сравнения с опубликованными данными используй отдельную копию каталога.
 
 ```powershell
 pwsh -NoProfile -File ./build.ps1

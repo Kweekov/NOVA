@@ -1,4 +1,4 @@
-﻿#define AppVersion "9.1.1"
+﻿#define AppVersion "9.2.0"
 #define InstanceNames "Local\Nova.Workstation.1,Local\NOVA.7.Instance"
 [Setup]
 AppMutex={#InstanceNames}

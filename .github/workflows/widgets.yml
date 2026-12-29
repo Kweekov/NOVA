@@ -1,0 +1,53 @@
+name: NOVA Mod SDK
+
+"on":
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: widgets-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  widgets:
+    name: Windows x64 / NOVA Mod SDK
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust for MSVC
+        run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+
+      - name: Build NOVA
+        working-directory: nova-rs
+        run: cargo build --release --locked
+
+      - name: Run widget tests
+        working-directory: nova-rs
+        run: cargo test --release --locked widget
+
+      - name: Check example widgets
+        run: pwsh -NoProfile -File .\tools\check-widgets.ps1 -Path widgets/examples -Exe nova-rs/target/release/nova.exe
+
+      - name: Check starter mod
+        run: pwsh -NoProfile -File .\tools\check-widgets.ps1 -Path widgets/starter -Exe nova-rs/target/release/nova.exe
+
+      - name: Test the packaged SDK
+        run: |
+          .\tools\package-sdk.ps1
+          Expand-Archive -LiteralPath .\installer\build\NOVA-Mod-SDK.zip -DestinationPath .\sdk
+          pwsh -NoProfile -File .\sdk\check-widgets.ps1 -Exe nova-rs/target/release/nova.exe

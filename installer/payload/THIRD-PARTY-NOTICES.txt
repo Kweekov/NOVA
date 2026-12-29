@@ -1,4 +1,4 @@
-NOVA 9.1.1  |  Third-party notices  |  Windows x64
+﻿NOVA 9.2.0  |  Third-party notices  |  Windows x64
 
 Numbers in brackets point to full notices below. Repeated texts are printed once.
 The crate index includes Windows build dependencies from Cargo.lock and cargo metadata.
@@ -20,7 +20,7 @@ emoji-icon-font.ttf   [005]
 Expo Google Fonts / Inter package   [006]
 
 Unmodified MPL dependency sources are available at https://crates.io/crates/<name>/<version> using the entries below.
-CARGO PACKAGES  (208)
+CARGO PACKAGES  (218)
 
 ab_glyph 0.2.33   Apache-2.0   [009]
 ab_glyph_rasterizer 0.1.10   Apache-2.0   [009]
@@ -34,6 +34,7 @@ aws-lc-sys 0.48.0   ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3
 base64 0.22.1   MIT OR Apache-2.0   [015] [021]
 base64 0.23.1   MIT OR Apache-2.0   [015] [022]
 bitflags 2.13.2   MIT OR Apache-2.0   [015] [023]
+bstr 1.14.0   MIT OR Apache-2.0   [177] [015] [178]
 bytemuck 1.25.2   Zlib OR Apache-2.0 OR MIT   [015] [024] [025]
 bytemuck_derive 1.12.1   Zlib OR Apache-2.0 OR MIT   [015] [024] [025]
 byteorder-lite 0.1.0   Unlicense OR MIT   [026] [027]
@@ -68,6 +69,7 @@ egui-winit 0.33.3   MIT OR Apache-2.0   [007]
   Emil Ernerfeldt
 egui_glow 0.33.3   MIT OR Apache-2.0   [007]
   Emil Ernerfeldt
+either 1.19.0   MIT OR Apache-2.0   [015] [148]
 emath 0.33.3   MIT OR Apache-2.0   [007]
   Emil Ernerfeldt
 epaint 0.33.3   MIT OR Apache-2.0   [007]
@@ -114,11 +116,14 @@ jobserver 0.1.36   MIT OR Apache-2.0   [015] [029]
 khronos_api 3.1.0   Apache-2.0   [007]
   Brendan Zabarauskas; Corey Richardson; Arseny Kapoulkine; Pierre Krieger
   OpenGL registry XML. Copyright (c) 2013-2018 The Khronos Group Inc.
+libc 0.2.192   MIT OR Apache-2.0   [009] [156]
 libloading 0.8.9   ISC   [064]
 litemap 0.8.3   Unicode-3.0   [060]
 litrs 1.1.0   MIT OR Apache-2.0   [009] [065]
 lock_api 0.4.14   MIT OR Apache-2.0   [015] [066]
 log 0.4.35   MIT OR Apache-2.0   [015] [023]
+lua-src 550.0.0   MIT   [179]
+luajit-src 210.6.6+707c12b   MIT   [180]
 mac 0.1.1   MIT/Apache-2.0   [007]
   Jonathan Reem
 markup5ever 0.36.1   MIT OR Apache-2.0   [015] [056]
@@ -126,6 +131,8 @@ memchr 2.8.4   Unlicense OR MIT   [067] [026] [027]
 memoffset 0.9.1   MIT   [068]
 miniz_oxide 0.8.9   MIT OR Zlib OR Apache-2.0   [069] [009] [070]
 miniz_oxide 0.9.1   MIT OR Zlib OR Apache-2.0   [069] [009] [070]
+mlua 0.11.6   MIT   [181]
+mlua-sys 0.10.0   MIT   [181]
 moxcms 0.8.2   BSD-3-Clause OR Apache-2.0   [071] [072]
 new_debug_unreachable 1.0.6   MIT   [073]
 nohash-hasher 0.2.0   Apache-2.0 OR MIT   [015] [074]
@@ -141,6 +148,7 @@ phf_generator 0.13.1   MIT   [075]
 phf_macros 0.13.1   MIT   [075]
 phf_shared 0.13.1   MIT   [075]
 pin-project-lite 0.2.19   Apache-2.0 OR MIT   [009] [012]
+pkg-config 0.3.34   MIT OR Apache-2.0   [015] [029]
 png 0.18.1   MIT OR Apache-2.0   [015] [076]
 potential_utf 0.1.6   Unicode-3.0   [060]
 ppv-lite86 0.2.21   MIT OR Apache-2.0   [077] [078]
@@ -162,6 +170,7 @@ rustc_version 0.4.1   MIT OR Apache-2.0   [015] [066]
 rustls 0.23.49   Apache-2.0 OR ISC OR MIT   [015] [091] [092]
 rustls-pki-types 1.16.0   MIT OR Apache-2.0   [093] [094]
 rustls-webpki 0.103.17   ISC   [095]
+rustversion 1.0.23   MIT OR Apache-2.0   [009] [012]
 rusty-leveldb 4.0.2   MIT   [096]
 scopeguard 1.2.0   MIT OR Apache-2.0   [015] [097]
 scraper 0.25.0   ISC   [098]
@@ -211,6 +220,7 @@ web_atoms 0.2.6   MIT OR Apache-2.0   [015] [056]
 webbrowser 1.2.9   MIT OR Apache-2.0   [126] [127]
 webpki-roots 1.0.12   CDLA-Permissive-2.0   [128]
 weezl 0.1.12   MIT OR Apache-2.0   [015] [129]
+which 8.0.7   MIT   [182]
 winapi 0.3.9   MIT/Apache-2.0   [013] [130]
 windows 0.62.2   MIT OR Apache-2.0   [007] [131]
 windows-collections 0.3.2   MIT OR Apache-2.0   [007] [131]
@@ -245,6 +255,13 @@ zlib-rs 0.6.10   Zlib   [138]
 zmij 1.0.23   MIT   [012]
 zune-core 0.5.6   MIT OR Apache-2.0 OR Zlib   [015] [139] [140]
 zune-jpeg 0.5.19   MIT OR Apache-2.0 OR Zlib   [015] [139] [140]
+
+LUA
+
+Lua 5.4.8   MIT   [183]
+  Bundled runtime from lua-src 550.0.0 (lua-5.4.8/lua.h).
+LuaJIT   MIT   [184]
+  Source notice from the luajit-src build dependency. NOVA uses the Lua 5.4 runtime.
 
 RUST STANDARD LIBRARY  1.99.1
 
@@ -440,7 +457,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
+fonts, including any derivative works, can be bundled, embedded,
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The
@@ -2776,7 +2793,7 @@ Mozilla Public License Version 2.0
     means any form of the work other than Source Code Form.
 
 1.7. "Larger Work"
-    means a work that combines Covered Software with other material, in 
+    means a work that combines Covered Software with other material, in
     a separate file or files, that is not Covered Software.
 
 1.8. "License"
@@ -9498,3 +9515,232 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+[177] -------------------------------------------------------------------
+This project is licensed under either of
+
+ * Apache License, Version 2.0, ([LICENSE-APACHE](LICENSE-APACHE) or
+   https://www.apache.org/licenses/LICENSE-2.0)
+ * MIT license ([LICENSE-MIT](LICENSE-MIT) or
+   https://opensource.org/licenses/MIT)
+
+at your option.
+
+[178] -------------------------------------------------------------------
+The MIT License (MIT)
+
+Copyright (c) 2018-2019 Andrew Gallant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+[179] -------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2020 Aleksandr Orlenko
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+### Lua license ###
+
+Copyright © 1994–2017 Lua.org, PUC-Rio.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+[180] -------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2020-2025 Aleksandr Orlenko
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+[181] -------------------------------------------------------------------
+Both mlua and rlua are distributed under the MIT license, which is reproduced
+below:
+
+MIT License
+
+Copyright (c) 2019-2021 A. Orlenko
+Copyright (c) 2017 rlua
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+[182] -------------------------------------------------------------------
+Copyright (c) 2015 fangyuanziti
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+[183] -------------------------------------------------------------------
+Copyright (C) 1994-2025 Lua.org, PUC-Rio.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+[184] -------------------------------------------------------------------
+===============================================================================
+LuaJIT -- a Just-In-Time Compiler for Lua. https://luajit.org/
+
+Copyright (C) 2005-2026 Mike Pall. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+[ MIT license: https://www.opensource.org/licenses/mit-license.php ]
+
+===============================================================================
+[ LuaJIT includes code from Lua 5.1/5.2, which has this license statement: ]
+
+Copyright (C) 1994-2012 Lua.org, PUC-Rio.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+===============================================================================
+[ LuaJIT includes code from dlmalloc, which has this license statement: ]
+
+This is a version (aka dlmalloc) of malloc/free/realloc written by
+Doug Lea and released to the public domain, as explained at
+https://creativecommons.org/licenses/publicdomain
+
+===============================================================================

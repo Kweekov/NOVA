@@ -5,7 +5,7 @@ use super::*;
 use native::Deck;
 use serde_json::json;
 
-const SCENES: [(&str, &str); 9] = [
+const SCENES: [(&str, &str); 12] = [
     ("overview", ""),
     ("hidden", ""),
     ("music", "queue"),
@@ -15,6 +15,9 @@ const SCENES: [(&str, &str); 9] = [
     ("games", "games"),
     ("widgets", ""),
     ("squares", ""),
+    ("widget-kit", ""),
+    ("widget-library", "kit"),
+    ("widget-preview", "kit-detail"),
 ];
 
 pub fn setup(n: &mut Nova, d: &mut Deck) {
@@ -231,6 +234,27 @@ fn scene(n: &mut Nova, d: &mut Deck) {
         .expect("fixed demo layout");
         d.panel_pos = Some([1024., 162.]);
         d.open(page);
+    }
+    if name == "widget-kit" {
+        d.toolbar = true;
+        d.layout=serde_json::from_value(json!({
+            "hidden":["launch","system"],
+            "widgets":{"kit0":"nova-match","kit1":"nova-local-time","kit2":"nova-performance","kit3":"nova-practice"},
+            "poses":{
+                "player":{"x":133,"y":100,"w":514,"h":632},
+                "game":{"x":663,"y":100,"w":314,"h":174},
+                "kit0":{"x":663,"y":290,"w":314,"h":248},
+                "kit1":{"x":663,"y":554,"w":314,"h":178},
+                "kit2":{"x":993,"y":100,"w":314,"h":218},
+                "kit3":{"x":993,"y":334,"w":314,"h":244},
+                "profiles":{"x":993,"y":594,"w":314,"h":138}
+            }
+        })).unwrap();
+        d.widget_values=serde_json::from_value(json!({"nova-match":{"us":9,"them":6},"nova-practice":{"running":1,"difficulty":70,"elapsed":13,"rounds":7}})).unwrap();
+    }
+    if page == "kit-detail" {
+        d.kit.selected = "nova-match".into();
+        d.stack.push("kit".into());
     }
     if name == "widgets" {
         d.layout_action("spread", "")

@@ -1,4 +1,4 @@
-#include "../nova-rs/native/dx.cpp"
+#include "../../nova-rs/native/dx.cpp"
 #include <vector>
 #include <cstdlib>
 #define test(x) do{if (!(x)){fprintf(stderr,"test failure line %d %s (win32=%lu)\n",__LINE__,dx_last_error(),GetLastError());exit(2);}}while(0)

@@ -25,6 +25,11 @@ mod storage;
 mod tray;
 mod ui;
 mod update;
+mod widget_check;
+mod widget_kit;
+mod widget_lua;
+mod widget_spec;
+mod widget_view;
 use eframe::egui::{self, *};
 use games::Entry;
 use media::Command as Cmd;
@@ -56,6 +61,9 @@ enum Page {
 use Page::*;
 fn main() {
     let args: Vec<_> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--check-widgets") {
+        std::process::exit(widget_check::run(&args[2..]));
+    }
     let arg = |k: &str| args.iter().any(|a| a == k);
     let check = arg("--check");
     let demo = arg("--gpu-demo");
