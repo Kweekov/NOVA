@@ -472,6 +472,11 @@ fn region(rects: &mut Vec<[f32; 5]>, r: Rect, radius: u8) {
         rects.push([r.left(), r.top(), r.right(), r.bottom(), radius as f32])
     }
 }
+fn size_label(r: Rect, scale: f32) -> String {
+    // Match the rounded edges used by Surface::shape on fractional DPI.
+    let size = (r.max.to_vec2() * scale).round() - (r.min.to_vec2() * scale).round();
+    format!("{} × {} px", size.x as i32, size.y as i32)
+}
 fn child(ui: &mut Ui, r: Rect, key: &str) -> Ui {
     let mut sub = ui.new_child(
         UiBuilder::new()
@@ -782,6 +787,16 @@ impl Deck {
         }
         self.screen = vec2(bounds.width().max(180.), (bounds.height() - 68.).max(180.));
         self.step = self.step.clamp(8, 64);
+        if self.menu.is_some()
+            && ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, Event::WindowFocused(false)))
+            })
+        {
+            self.menu = None;
+            self.shortcut = None;
+        }
         self.shortcuts(ui, n);
         self.edit = self.toolbar && !self.lock;
         let mut boxes = self.boxes();
@@ -799,7 +814,7 @@ impl Deck {
                 }
             }
         }
-        let pointer = ui.input(|i| i.pointer.hover_pos());
+        let pointer = ui.input(|i| i.pointer.interact_pos());
         let right = ui.input(|i| i.pointer.secondary_clicked());
         let mut anchor = None;
         for &(k, r) in &boxes {
@@ -851,6 +866,23 @@ impl Deck {
             if self.edit {
                 self.handles(tile, k, r, local)
             }
+        }
+        if let Some(g) = self.gesture.as_ref().filter(|g| g.edge != 0)
+            && let Some((_, r)) = boxes.iter().find(|(k, _)| *k == g.key)
+        {
+            let card = r.translate(vec2(0., -self.offset)).intersect(bounds);
+            let painter = ui
+                .ctx()
+                .layer_painter(LayerId::new(Order::Tooltip, Id::new("size")));
+            let label = painter.layout_no_wrap(
+                size_label(*r, ui.ctx().pixels_per_point()),
+                FontId::proportional(13.),
+                INK,
+            );
+            let badge = Rect::from_center_size(card.center(), label.size() + vec2(22., 12.));
+            painter.rect_filled(badge, 10, rgb(24, 23, 28));
+            painter.rect_stroke(badge, 10, Stroke::new(1_f32, self.ac), StrokeKind::Inside);
+            painter.galley(badge.min + vec2(11., 6.), label, INK);
         }
         if self.toolbar {
             self.dock(ui, n, bounds, rects)
@@ -1460,10 +1492,13 @@ impl Deck {
                 }
             });
         if ui.input(|i| {
-            i.pointer.primary_pressed()
-                && i.pointer
-                    .hover_pos()
-                    .is_some_and(|p| !area.response.rect.contains(p))
+            i.events.iter().any(|event| {
+                matches!(
+                    event,
+                    Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, .. }
+                        if !area.response.rect.contains(*pos)
+                )
+            })
         }) {
             self.menu = None
         }
@@ -1591,6 +1626,12 @@ mod tests {
 mod gestures {
     use super::*;
     #[test]
+    fn fractional_scale_size_matches_native_edges() {
+        let r = Rect::from_min_size(pos2(2., 4.), vec2(145., 144.));
+        assert_eq!(size_label(r, 1.25), "181 × 180 px");
+        assert_eq!(size_label(r, 1.5), "218 × 216 px");
+    }
+    #[test]
     fn native_title_context_settings_and_resize() {
         let ctx = Context::default();
         let mut d = settings(&Value::Null, &Value::Null, &Value::Null);
@@ -1600,7 +1641,7 @@ mod gestures {
         let mut frame = |d: &mut Deck, events: Vec<Event>| {
             t += 0.08;
             let mut regions = vec![];
-            let _ = ctx.run(
+            let output = ctx.run(
                 RawInput {
                     time: Some(t),
                     screen_rect: Some(bounds),
@@ -1613,6 +1654,20 @@ mod gestures {
                         .show(ctx, |ui| d.frame(ui, &mut n, bounds, &mut regions));
                 },
             );
+            let label = output.shapes.iter().find_map(|s| match &s.shape {
+                Shape::Text(t)
+                    if t.galley.text().ends_with(" px") && t.galley.text().contains('×') =>
+                {
+                    Some(t.galley.text())
+                }
+                _ => None,
+            });
+            if let Some(g) = d.gesture.as_ref().filter(|g| g.edge != 0) {
+                let r = d.boxes().into_iter().find(|(k, _)| *k == g.key).unwrap().1;
+                assert_eq!(label, Some(size_label(r, 1.).as_str()));
+            } else {
+                assert!(label.is_none());
+            }
             regions
         };
         let mut gesture = |d: &mut Deck, p, q, button| {
@@ -1670,6 +1725,24 @@ mod gestures {
         let menu = q + vec2(98., 85.);
         gesture(&mut d, menu, menu, Primary);
         assert!(d.toolbar && d.menu.is_none());
+        gesture(&mut d, q, q, Secondary);
+        assert!(d.menu.is_some());
+        frame(&mut d, vec![Event::WindowFocused(false)]);
+        assert!(d.menu.is_none());
+        d.menu = Some((q, "player".into()));
+        frame(
+            &mut d,
+            vec![
+                Event::PointerButton {
+                    pos: q - vec2(20., 20.),
+                    button: Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                Event::PointerGone,
+            ],
+        );
+        assert!(d.menu.is_none());
     }
     fn verify_boxes(d: &Deck) {
         let list = d.boxes();

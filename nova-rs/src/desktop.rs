@@ -100,6 +100,25 @@ pub(crate) fn strip_chrome(hwnd: HWND) {
     }
 }
 impl Surface {
+    // Click-through holes never generate a button event in our window.
+    // Check only while a context menu is visible, without capturing the mouse.
+    pub fn outside_press(&self) -> bool {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON,
+        };
+        unsafe {
+            let primary = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+                VK_RBUTTON
+            } else {
+                VK_LBUTTON
+            };
+            let mut pt = POINT::default();
+            GetAsyncKeyState(primary as i32) < 0
+                && GetCursorPos(&mut pt) != 0
+                && WindowFromPoint(pt) != self.hwnd
+        }
+    }
+
     pub fn new(f: &impl HasWindowHandle) -> Self {
         let RawWindowHandle::Win32(handle) = f.window_handle().unwrap().as_raw() else {
             unreachable!()

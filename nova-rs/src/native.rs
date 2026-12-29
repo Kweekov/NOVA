@@ -576,10 +576,7 @@ impl Host {
         let mut d = if demo {
             Deck::default()
         } else {
-            std::fs::read(config())
-                .ok()
-                .and_then(|v| serde_json::from_slice::<Deck>(&v).ok())
-                .unwrap_or_else(|| gpu_layout::migrate(&folder()))
+            storage::read::<Deck>(&config()).unwrap_or_else(|| gpu_layout::migrate(&folder()))
         };
         d.player.context = Some(c);
         let (tx, rx) = mpsc::channel();
@@ -606,13 +603,10 @@ impl Host {
         if self.preview || self.last.is_empty() {
             return;
         }
-        let tmp = config().with_extension("tmp");
-        if std::fs::create_dir_all(folder())
-            .and_then(|_| std::fs::write(&tmp, &self.last))
-            .and_then(|_| std::fs::rename(tmp, config()))
-            .is_ok()
-        {
+        if storage::save::<Deck>(&config(), &self.last).is_ok() {
             self.save_at = None
+        } else {
+            self.save_at = Some(Instant::now());
         }
     }
     pub(super) fn can_sleep(&self) -> bool {
@@ -637,6 +631,8 @@ impl Host {
             self.reveal_toolbar = false;
         }
         if n.hidden {
+            d.menu = None;
+            d.shortcut = None;
             if self.can_sleep() {
                 self.art = None;
             }
@@ -710,6 +706,14 @@ impl Host {
             } else {
                 Rect::from_min_size(Pos2::ZERO, self.surface.bounds(c.pixels_per_point()).into())
             };
+            if d.menu.is_some() && !self.demo {
+                if self.surface.outside_press() {
+                    d.menu = None;
+                    d.shortcut = None;
+                } else {
+                    c.request_repaint_after(Duration::from_millis(16));
+                }
+            }
             d.frame(ui, n, bounds, &mut rects);
         });
         (n.cover, n.backdrop) = saved;

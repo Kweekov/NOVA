@@ -21,6 +21,7 @@ mod pilot;
 mod prefs;
 mod sound;
 mod startup;
+mod storage;
 mod tray;
 mod ui;
 mod update;
@@ -284,7 +285,8 @@ impl Nova {
             library_dirty: true,
             desktop: !check && !std::env::args().any(|a| a == "--classic"),
             rx: scan(&p),
-            old: serde_json::to_vec(&p).unwrap(),
+            // First tick also seeds a backup on upgrade or repairs a missing primary.
+            old: Vec::new(),
             height: p.ideal(),
             base_pos: if check || std::env::args().any(|a| a == "--classic") {
                 p.pos

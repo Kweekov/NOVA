@@ -127,6 +127,28 @@ def main(exe,out,legacy_gl=False):
         series('cold_tray',1,False)
         post('tray',0x8002,0)
         if not step('tray-show',True,False):return 2
+        if not legacy_gl:
+            time.sleep(0.7)
+            for f in ('rust-v7.json','desktop-v9.json'):
+                assert json.loads((pref/(f+'.bak')).read_text('utf-8'))
+            def right_menu():
+                pos=80+100*65536
+                handle=state()['main']['hwnd']
+                assert owned(handle)
+                for msg,w,l in [(con.WM_NCACTIVATE,1,0),(con.WM_SETFOCUS,0,0),(con.WM_MOUSEMOVE,0,pos-1),(con.WM_MOUSEMOVE,0,pos),(con.WM_RBUTTONDOWN,con.MK_RBUTTON,pos),(con.WM_RBUTTONUP,0,pos)]:
+                    gui.PostMessage(handle,msg,w,l)
+                assert step('right-open',True,False,True)
+            right_menu()
+            post('main',con.WM_KILLFOCUS,0)
+            assert step('blur-closes-menu',True,False,False)
+            right_menu()
+            pos=418+143*65536
+            handle=state()['main']['hwnd']
+            assert owned(handle)
+            for msg,w in [(con.WM_MOUSEMOVE,0),(con.WM_LBUTTONDOWN,con.MK_LBUTTON),(con.WM_LBUTTONUP,0)]:
+                gui.PostMessage(handle,msg,w,pos)
+            assert step('outside-closes-menu',True,False,False)
+            right_menu()
         post('tray',KEY,1)
         if not step('hide',False,False):return 2
         post('tray',KEY,2)

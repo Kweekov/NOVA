@@ -198,11 +198,8 @@ fn file() -> PathBuf {
 }
 impl Prefs {
     pub fn read() -> Self {
-        let mut p: Self = if let Ok(bytes) = fs::read(file()) {
-            serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-                let _ = fs::copy(file(), file().with_extension("broken.json"));
-                Self::default()
-            })
+        let mut p: Self = if let Some(saved) = crate::storage::read(&file()) {
+            saved
         } else {
             let mut old: Self = fs::read(local().join("NOVA/local.json"))
                 .ok()
@@ -234,11 +231,7 @@ impl Prefs {
         p
     }
     pub fn save(&self) -> std::io::Result<()> {
-        let path = file();
-        fs::create_dir_all(path.parent().unwrap())?;
-        let tmp = path.with_extension("tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        fs::rename(tmp, path)
+        crate::storage::save::<Self>(&file(), &serde_json::to_vec_pretty(self)?)
     }
     pub fn duck(&self, a: &Audio) {
         let d = &self.sound;
