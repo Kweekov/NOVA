@@ -265,7 +265,13 @@ fn timeline(session: &Session, speed: f64) -> WinResult<(i64, f64, f64)> {
 
 #[derive(PartialEq)]
 struct TrackId(String, String, String, String, i32);
+// Some players destroy and recreate their Windows session between tracks.
+// Keep the last coherent snapshot only for a bounded handover.
+const HANDOVER: Duration = Duration::from_millis(2500);
+const QUICK_POLL: Duration = Duration::from_millis(90);
 struct Worker {
+    missing_since: Option<Instant>,
+    fast_until: Instant,
     state: Published,
     manager: Option<Manager>,
     sources: Vec<Session>,
@@ -282,6 +288,8 @@ struct Worker {
 impl Worker {
     fn new() -> Self {
         Self {
+            missing_since: None,
+            fast_until: Instant::now(),
             state: Published::new(),
             manager: None,
             sources: Vec::new(),
@@ -317,15 +325,8 @@ impl Worker {
                 poll_at = Instant::now();
             }
             if Instant::now() >= poll_at {
-                if self.refresh().is_err() {
-                    self.manager = None;
-                    self.clear_track();
-                }
-                poll_at = Instant::now()
-                    + Duration::from_millis(if self.current.is_some() { 950 } else { 1550 });
-                if self.current.is_some() {
-                    poll_at = poll_at.min(self.retry_cover);
-                }
+                let result = self.refresh();
+                poll_at = self.finish_poll(result, Instant::now());
             }
             // Never hold the UI-facing lock across a Windows call.
             *target.lock().unwrap() = self.state.clone();
@@ -338,14 +339,52 @@ impl Worker {
                 Err(RecvTimeoutError::Timeout) => continue,
                 Ok(req) => {
                     let selection = matches!(req.command, Command::Select(_));
+                    let skip = matches!(req.command, Command::Next | Command::Prev);
                     if !self.execute(req).unwrap_or(false) {
                         self.state.warn("Команда недоступна в этом плеере");
+                    } else if skip {
+                        self.fast_until = Instant::now() + Duration::from_millis(1100);
                     }
-                    poll_at =
-                        Instant::now() + Duration::from_millis(if selection { 0 } else { 175 });
+                    let delay = if selection {
+                        Duration::ZERO
+                    } else if skip {
+                        QUICK_POLL
+                    } else {
+                        Duration::from_millis(175)
+                    };
+                    poll_at = poll_at.min(Instant::now() + delay);
                 }
             }
         }
+    }
+
+    fn finish_poll(&mut self, result: WinResult<bool>, now: Instant) -> Instant {
+        if result.is_err() {
+            self.manager = None;
+        }
+        if !result.unwrap_or(false) {
+            if self.identity.is_some() {
+                let elapsed = now.saturating_duration_since(*self.missing_since.get_or_insert(now));
+                if elapsed < HANDOVER {
+                    // A past cover deadline must not spin the worker while the session is absent.
+                    let delay = if elapsed < Duration::from_millis(750) {
+                        QUICK_POLL
+                    } else {
+                        Duration::from_millis(250)
+                    };
+                    return now + delay.min(HANDOVER - elapsed);
+                }
+            }
+            self.clear_track();
+            return now + Duration::from_millis(1550);
+        }
+        self.missing_since = None;
+        let delay = if now < self.fast_until {
+            QUICK_POLL
+        } else {
+            Duration::from_millis(950)
+        };
+        (now + delay).min(self.retry_cover)
     }
 
     fn clear_track(&mut self) {
@@ -355,16 +394,22 @@ impl Worker {
         }
         let s = &mut self.state.data;
         self.current = None;
+        self.chosen = None;
+        self.timer_session = None;
+        self.state.timer = None;
+        self.missing_since = None;
+        if !self.sources.is_empty() {
+            self.sources.clear();
+            self.state.list += 1;
+        }
         *s = Snapshot {
-            sources: std::mem::take(&mut s.sources),
-            selected: s.selected,
             cover_id: s.cover_id,
             error: std::mem::take(&mut s.error),
             ..Default::default()
         };
     }
 
-    fn refresh(&mut self) -> WinResult<()> {
+    fn refresh(&mut self) -> WinResult<bool> {
         if self.manager.is_none() {
             self.manager = Some(Manager::RequestAsync()?.join()?);
         }
@@ -373,60 +418,70 @@ impl Worker {
         let sources: Vec<_> = (0..list.Size()?)
             .filter_map(|i| list.GetAt(i).ok())
             .collect();
-        if self.sources != sources {
-            self.sources = sources;
-            self.state.list += 1;
-            self.state.data.sources = self
-                .sources
+        if sources.is_empty() {
+            return Ok(false);
+        }
+        let handover = self.identity.is_some()
+            && self
+                .missing_since
+                .is_none_or(|start| start.elapsed() < HANDOVER);
+        let changed_list = sources != self.sources;
+        let names: Option<Vec<_>> = changed_list.then(|| {
+            sources
                 .iter()
                 .map(|s| app_name(&s.SourceAppUserModelId().unwrap_or_default().to_string()))
-                .collect();
-        }
-        let selected = self
-            .chosen
-            .as_ref()
-            .and_then(|chosen| self.sources.iter().position(|s| s == chosen));
-        self.state.data.selected = selected;
-        if selected.is_none() {
-            self.chosen = None;
-        }
-        if self
-            .timer_session
-            .as_ref()
-            .is_some_and(|target| !self.sources.contains(target))
-        {
-            self.state.timer = None;
-            self.timer_session = None;
-        }
-        let Some(session) = self
-            .chosen
-            .clone()
-            .or_else(|| {
-                let preferred = manager.GetCurrentSession().ok();
-                let playing = |s: &Session| {
-                    s.GetPlaybackInfo()
-                        .and_then(|i| i.PlaybackStatus())
-                        .is_ok_and(|v| v == Status::Playing)
-                };
-                preferred
-                    .as_ref()
-                    .filter(|s| playing(s))
-                    .cloned()
-                    .or_else(|| self.sources.iter().find(|s| playing(s)).cloned())
-                    .or_else(|| {
-                        self.sources
-                            .iter()
-                            .zip(&self.state.data.sources)
-                            .find(|(_, label)| label.as_str() == "Яндекс Музыка")
-                            .map(|(s, _)| s.clone())
-                    })
-                    .or(preferred)
-            })
-            .or_else(|| self.sources.first().cloned())
-        else {
-            self.clear_track();
-            return Ok(());
+                .collect()
+        });
+        let labels = names.as_ref().unwrap_or(&self.state.data.sources);
+        // Only rebind a pinned player or sleep timer to an unambiguous instance
+        // of the same application. Display labels are not unique.
+        let resolve = |old: &Session| {
+            if sources.contains(old) {
+                return Some(old.clone());
+            }
+            if self.current.as_ref() != Some(old) {
+                return None;
+            }
+            let id = &self.identity.as_ref()?.0;
+            let mut matches = sources.iter().filter(|candidate| {
+                !id.is_empty()
+                    && candidate
+                        .SourceAppUserModelId()
+                        .is_ok_and(|v| v.to_string() == *id)
+            });
+            let first = matches.next()?;
+            matches.next().is_none().then(|| first.clone())
         };
+        let chosen = self.chosen.as_ref().and_then(resolve);
+        let timer = self.timer_session.as_ref().and_then(resolve);
+        if handover && self.chosen.is_some() && chosen.is_none() {
+            return Ok(false);
+        }
+        let session = chosen.clone().unwrap_or_else(|| {
+            let preferred = manager
+                .GetCurrentSession()
+                .ok()
+                .filter(|s| sources.contains(s));
+            let playing = |s: &Session| {
+                s.GetPlaybackInfo()
+                    .and_then(|i| i.PlaybackStatus())
+                    .is_ok_and(|v| v == Status::Playing)
+            };
+            preferred
+                .as_ref()
+                .filter(|s| playing(s))
+                .cloned()
+                .or_else(|| sources.iter().find(|s| playing(s)).cloned())
+                .or_else(|| {
+                    sources
+                        .iter()
+                        .zip(labels)
+                        .find(|(_, label)| label.as_str() == "Яндекс Музыка")
+                        .map(|(s, _)| s.clone())
+                })
+                .or(preferred)
+                .unwrap_or_else(|| sources[0].clone())
+        });
         let props = session.TryGetMediaPropertiesAsync()?.join()?;
         let id = session.SourceAppUserModelId()?.to_string();
         let title = props.Title().unwrap_or_default().to_string();
@@ -443,6 +498,18 @@ impl Worker {
         let info = session.GetPlaybackInfo()?;
         let controls = info.Controls()?;
         let playing = info.PlaybackStatus()? == Status::Playing;
+        if handover
+            && ((title.trim().is_empty() && !self.state.data.title.is_empty())
+                || (!playing
+                    && chosen.is_none()
+                    && self.current.as_ref().is_some_and(|s| !sources.contains(s))
+                    && self
+                        .identity
+                        .as_ref()
+                        .is_some_and(|previous| previous.0 != id)))
+        {
+            return Ok(false);
+        }
         let rate = info
             .PlaybackRate()
             .and_then(|r| r.Value())
@@ -452,9 +519,41 @@ impl Worker {
         let (origin, duration, pos) =
             timeline(&session, if playing { rate } else { 0. }).unwrap_or_default();
         let now = Instant::now();
+        // The new title can precede the new artwork by several hundred ms.
+        // Publish them together when possible, but never block an artless track.
+        let picture = (changed || now >= self.retry_cover).then(|| artwork(&props).ok().flatten());
+        if changed
+            && self.state.data.cover.is_some()
+            && picture
+                .as_ref()
+                .is_some_and(|next| next.is_none() || next == &self.state.data.cover)
+            && self.missing_since.is_none_or(|start| {
+                now.saturating_duration_since(start) < Duration::from_millis(300)
+            })
+        {
+            return Ok(false);
+        }
         let estimate = self.state.position();
+        // Commit session, selection and timer together only after the fallible reads succeeded.
+        if let Some(names) = names {
+            self.sources = sources;
+            self.state.list += 1;
+            self.state.data.sources = names;
+        }
+        self.chosen = chosen;
+        self.state.data.selected = self
+            .chosen
+            .as_ref()
+            .and_then(|s| self.sources.iter().position(|v| v == s));
+        self.timer_session = timer;
+        if self.timer_session.is_none() {
+            self.state.timer = None;
+        }
         let s = &mut self.state.data;
         if changed {
+            if self.identity.is_some() {
+                self.fast_until = now + Duration::from_millis(800);
+            }
             self.state.track += 1;
             self.identity = Some(identity);
             self.cover_attempt = 0;
@@ -493,8 +592,7 @@ impl Worker {
             Some(RepeatMode::Track) => 2,
             _ => 0,
         };
-        if changed || now >= self.retry_cover {
-            let next = artwork(&props).ok().flatten();
+        if let Some(next) = picture {
             refresh_cover(s, changed, next);
             let delay = match self.cover_attempt {
                 0 => 180,
@@ -510,7 +608,7 @@ impl Worker {
         }
         self.current = Some(session);
         self.origin = origin;
-        Ok(())
+        Ok(true)
     }
 
     fn execute(&mut self, req: Request) -> WinResult<bool> {
@@ -529,7 +627,7 @@ impl Worker {
         let Some(player) = self.current.as_ref() else {
             return Ok(false);
         };
-        if req.track != self.state.track {
+        if req.track != self.state.track || self.missing_since.is_some() {
             return Ok(false);
         }
         let s = &mut self.state.data;
@@ -582,6 +680,76 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn playing_worker() -> Worker {
+        let mut w = Worker::new();
+        w.identity = Some(TrackId(
+            "player".into(),
+            "song".into(),
+            "artist".into(),
+            String::new(),
+            1,
+        ));
+        w.state.data = Snapshot {
+            source: "player".into(),
+            title: "song".into(),
+            can_next: true,
+            cover: Some(Arc::new(vec![7])),
+            cover_id: 12,
+            sources: vec!["player".into()],
+            selected: Some(0),
+            ..Default::default()
+        };
+        w.state.timer = Some(Instant::now() + Duration::from_secs(60));
+        w
+    }
+    #[test]
+    fn session_gap_preserves_snapshot_and_resets_on_recovery() {
+        let mut w = playing_worker();
+        let t = Instant::now();
+        // Empty enumeration during the gap, then a transient properties error.
+        assert_eq!(w.finish_poll(Ok(false), t), t + QUICK_POLL);
+        assert_eq!(
+            w.finish_poll(Err(windows::core::Error::empty()), t + QUICK_POLL),
+            t + QUICK_POLL * 2
+        );
+        let m = w.state.view();
+        assert_eq!((m.source.as_str(), m.title.as_str()), ("player", "song"));
+        assert!(m.can_next && m.sleep_seconds > 0);
+        assert_eq!(m.selected, Some(0));
+        assert_eq!(m.cover.unwrap().as_slice(), &[7]);
+        assert_eq!((m.cover_id, w.state.track), (12, 0));
+        w.retry_cover = t + Duration::from_secs(10);
+        let recovered = t + Duration::from_millis(200);
+        assert_eq!(
+            w.finish_poll(Ok(true), recovered),
+            recovered + Duration::from_millis(950)
+        );
+        assert_eq!(
+            w.finish_poll(Ok(false), t + HANDOVER),
+            t + HANDOVER + QUICK_POLL
+        );
+        assert_eq!(w.state.data.title, "song");
+    }
+    #[test]
+    fn persistent_gap_clears_once_without_spinning_on_expired_cover() {
+        let mut w = playing_worker();
+        let t = Instant::now();
+        w.finish_poll(Ok(false), t);
+        assert_eq!(
+            w.finish_poll(Ok(false), t + HANDOVER - Duration::from_millis(5)),
+            t + HANDOVER
+        );
+        assert!(w.state.data.cover.is_some());
+        assert_eq!(
+            w.finish_poll(Ok(false), t + HANDOVER),
+            t + HANDOVER + Duration::from_millis(1550)
+        );
+        let m = w.state.view();
+        assert!(m.title.is_empty() && m.source.is_empty() && m.cover.is_none());
+        assert!(m.selected.is_none() && m.sources.is_empty() && m.sleep_seconds == 0);
+        w.finish_poll(Ok(false), t + HANDOVER * 2);
+        assert_eq!((w.state.data.cover_id, w.state.track), (13, 1));
+    }
     #[test]
     fn track_and_podcast_lengths() {
         assert_eq!(time(249.8), "4:09");

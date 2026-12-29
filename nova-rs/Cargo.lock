@@ -1447,7 +1447,7 @@ checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
 
 [[package]]
 name = "nova"
-version = "10.0.0"
+version = "10.0.1"
 dependencies = [
  "base64 0.22.1",
  "cc",

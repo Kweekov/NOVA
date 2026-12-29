@@ -54,6 +54,10 @@ jobs:
           Pop-Location
           python -B test_sdk.py --native rust/target/release/nova-examples.exe
 
+      - name: Test Windows media session transitions
+        working-directory: nova-rs
+        run: cargo test --release --locked media::tests
+
       - name: Run widget tests
         working-directory: nova-rs
         run: cargo test --release --locked widget
